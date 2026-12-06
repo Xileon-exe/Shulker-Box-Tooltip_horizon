@@ -1,0 +1,9 @@
+id = "shulkerboxtooltip"
+name = "Shulker Box Tooltip"
+version = "5.4.1"
+description = "What's in my shulker box?"
+authors = ["Léo (Xileon-exe)"]
+license = "MIT"
+
+# `[wasm]` (sha512, toolchain) is written by `cargo horizon-mod build --wasm`.
+# Never write it by hand: docs/modding/src/start/first-wasm-mod.md.
