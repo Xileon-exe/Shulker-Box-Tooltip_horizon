@@ -15,11 +15,11 @@ Rust against Horizon's mod API and built to WebAssembly.
 
 | Part | State |
 |---|---|
-| Logic (merging, ordering, sizes, hints, colours, abbreviations) | **Ported and tested**: 17 `cargo test` cases with values taken from the original's Java |
-| Settings, defaults, hover explanations, 17 languages | **Ported**: every default and every translation comes from the original |
-| Horizon glue (`src/glue.rs`) | **Written, never compiled**: the SDK is not reachable from the machine this was written on |
-| `.hmod` | **Not built**: no SDK, no `cargo horizon-mod` |
-| In game | **Not run** |
+| Logic (merging, ordering, sizes, hints, colours, abbreviations) | **Ported and tested**: 18 `cargo test` cases with values taken from the original's Java |
+| Settings, defaults, hover explanations, 17 languages | **Ported**: 16 options, every default and translation from the original |
+| Horizon glue (`src/glue.rs`) | **Compiled** against the game checkout's own `horizon-mod-api` |
+| `.hmod` | **Built**: `cargo horizon-mod build --wasm` against the game tree |
+| In game | **Not run**: no game client on the build machine |
 
 `PARITY.md` is the ledger: one row per behaviour of the original 5.4.1 and where
 this port stands. Read it before trusting a feature.
@@ -71,26 +71,31 @@ sync options) are not shipped: without the networking they had no effect. See
 
 ## Build
 
-Requires the SDK for the game build this mod targets. On a machine that can
-reach the Horizon repository:
+The mod builds against a Horizon game checkout, the way the game's own wasm
+examples do: the `horizon-mod-api` dependency is a path into that tree, so no
+signed SDK download is needed.
 
 ```sh
-cargo install --locked --git https://github.com/horizon-rust/horizon cargo-horizon-mod
-cargo horizon-mod new shulkerboxtooltip --template wasm   # gives .horizon/sdk
-# replace the generated src/, assets/, horizon-mod.toml with this repository's
-cargo horizon-mod build --wasm
+git clone https://gitlab.com/horizon-rust/horizon.git horizon
+cd horizon
+cargo install --locked --path crates/cargo-horizon-mod --root "$HOME/.cargo"
+# put this repository's sources in a folder inside the checkout, e.g. shulkerboxtooltip/
+cd shulkerboxtooltip
+CARGO_BUILD_JOBS=1 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_DEBUG=false CARGO_PROFILE_RELEASE_INCREMENTAL=false CARGO_PROFILE_RELEASE_LTO=false   cargo horizon-mod build --wasm
 ```
 
-`cargo horizon-mod build --wasm` compiles with the pinned toolchain, writes
-`mod.wasm` beside the manifest, records it in `[wasm]` and packs
-`target/horizon-mod/shulkerboxtooltip.hmod`.
+`Cargo.toml` ships the tool's own template form (`.horizon/sdk/api/crates/horizon-mod-api`
+plus `[package.metadata.horizon] sdk`); in a game checkout, point the dependency at
+`../crates/horizon-mod-api` instead and `cargo horizon-mod` builds against that tree.
+
+The build writes `mod.wasm` beside the manifest, records it in `[wasm]` and packs
+`target/horizon-mod/shulkerboxtooltip-5.4.1.hmod`.
 
 Install: copy the `.hmod` into the game folder's `horizon-mods/` and add
 `mod.shulkerboxtooltip:true` to `horizon-mods.txt` beside `options.txt`.
 
-On a small build machine (~2 GiB of RAM) the release profile in `Cargo.toml`
-keeps `codegen-units = 16`, `debug = false`, `incremental = false` and no LTO,
-and the build should run with `CARGO_BUILD_JOBS=1`.
+The build machine had ~2 GiB of free RAM, hence `CARGO_BUILD_JOBS=1`,
+`codegen-units = 16`, `debug = false`, `incremental = false` and no LTO.
 
 ## Tests
 

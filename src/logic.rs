@@ -949,3 +949,71 @@ mod tests {
         );
     }
 }
+
+/// Which provider previews an item, as the original's provider registry decides
+/// (`ShulkerBoxTooltip`'s `BlockEntityPreviewProvider` and `BundlePreviewProvider`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewKind {
+    /// A shulker box: 9 columns, compact and full previews.
+    ShulkerBox,
+    /// A bundle: 8 columns, compact preview only.
+    Bundle,
+    /// Another container (chests, furnaces, hoppers...): its own row size.
+    Generic(i32),
+}
+
+impl PreviewKind {
+    /// Whether the full (slot-exact) preview exists for this kind.
+    pub fn has_full_preview(self) -> bool {
+        !matches!(self, PreviewKind::Bundle)
+    }
+
+    /// The provider's `getMaxRowSize`.
+    pub fn max_row(self) -> i32 {
+        match self {
+            PreviewKind::ShulkerBox => 9,
+            PreviewKind::Bundle => 8,
+            PreviewKind::Generic(row) => row,
+        }
+    }
+}
+
+/// The provider an item id goes to, or `None` for an item with no preview.
+pub fn preview_kind(item: &str) -> Option<PreviewKind> {
+    if item.contains("shulker_box") {
+        return Some(PreviewKind::ShulkerBox);
+    }
+    if item.contains("bundle") {
+        return Some(PreviewKind::Bundle);
+    }
+    let row = match item {
+        "minecraft:chest" | "minecraft:trapped_chest" | "minecraft:barrel" => 9,
+        "minecraft:hopper" => 5,
+        "minecraft:dispenser" | "minecraft:dropper" => 3,
+        "minecraft:furnace" | "minecraft:blast_furnace" | "minecraft:smoker" => 3,
+        "minecraft:brewing_stand" => 3,
+        "minecraft:lectern" => 1,
+        "minecraft:decorated_pot" => 1,
+        "minecraft:chiseled_bookshelf" => 6,
+        _ => return None,
+    };
+    Some(PreviewKind::Generic(row))
+}
+
+#[cfg(test)]
+mod preview_kind_tests {
+    use super::*;
+
+    #[test]
+    fn providers_match_the_original() {
+        assert_eq!(preview_kind("minecraft:shulker_box"), Some(PreviewKind::ShulkerBox));
+        assert_eq!(preview_kind("minecraft:red_shulker_box"), Some(PreviewKind::ShulkerBox));
+        assert_eq!(preview_kind("minecraft:bundle"), Some(PreviewKind::Bundle));
+        assert_eq!(preview_kind("minecraft:chest"), Some(PreviewKind::Generic(9)));
+        assert_eq!(preview_kind("minecraft:hopper"), Some(PreviewKind::Generic(5)));
+        assert_eq!(preview_kind("minecraft:furnace"), Some(PreviewKind::Generic(3)));
+        assert_eq!(preview_kind("minecraft:stone"), None);
+        assert!(!PreviewKind::Bundle.has_full_preview());
+        assert!(PreviewKind::ShulkerBox.has_full_preview());
+    }
+}
