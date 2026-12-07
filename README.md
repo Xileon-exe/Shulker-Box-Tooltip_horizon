@@ -15,7 +15,7 @@ against Horizon's mod API and built to WebAssembly.
 
 | Part | State |
 |---|---|
-| Logic (merging, ordering, sizes, hints, colours, abbreviations, layout) | Ported and tested: 20 `cargo test` cases, values taken from the original's Java |
+| Logic (merging, ordering, sizes, hints, colours, abbreviations, layout) | Ported and tested: 21 `cargo test` cases, values taken from the original's Java |
 | Settings, defaults, hover explanations, 17 languages | Ported: 16 options, every default from the original |
 | Horizon glue (`src/glue.rs`) | Compiles against the game checkout's own `horizon-mod-api` |
 | `.hmod` | Built with `cargo horizon-mod build --wasm` against a Horizon checkout |
@@ -41,31 +41,39 @@ this port stands. Read it before trusting a feature.
 
 ## Settings
 
-Every option keeps the original's name, default value and translation keys, so
-the labels and their hover explanations come from the original's own language
-files.
+Horizon's mod page (API 0.2) draws one row per registered setting, in
+registration order, and has no heading, group or collapsing: a `SettingSpec`
+carries a key, a label, a hover text and a kind, nothing else. The order below
+is therefore the screen's only structure: four runs, the settings a player
+changes most first, the 35 window colours last. `Colors > Colored Preview
+Window` sits immediately before the colours it switches off.
 
-| Setting | Default |
-|---|---|
-| Preview > Enable Preview | on |
-| Preview > Swap Modes | off |
-| Preview > Always On | off |
-| Preview > Compact Preview Item Components | Separate |
-| Preview > Compact Preview Item Order | Stack Size |
-| Preview > Maximum Row Size | 9 |
-| Preview > Theme | ShulkerBoxTooltip |
-| Preview > Theme (Bundle) | Vanilla |
-| Preview > Abbreviate large item counts | on |
-| Tooltip > Show Key Hints | on |
-| Tooltip > Tooltip Type | Modded |
-| Tooltip > Loot Table Info Type | Hide |
-| Colors > Colored Preview Window | on |
-| Controls > Open Stack Preview | Left Shift |
-| Controls > Open Stack Full Preview | Left Alt |
-| Controls > Lock Tooltip | Left Ctrl |
+| Run | Setting | Default |
+|---|---|---|
+| Preview | Enable Preview | on |
+| Preview | Always On | off |
+| Preview | Swap Modes | off |
+| Preview | Compact Preview Item Order | Stack Size |
+| Preview | Compact Preview Item Components | Separate |
+| Preview | Maximum Row Size | 9 |
+| Preview | Abbreviate large item counts | on |
+| Keys | Open Stack Preview | Left Shift |
+| Keys | Open Stack Full Preview | Left Alt |
+| Keys | Lock Tooltip | Left Ctrl |
+| Keys | Show Key Hints | on |
+| Tooltip | Tooltip Type | Modded |
+| Tooltip | Loot Table Info Type | Hide |
+| Tooltip | Theme | ShulkerBoxTooltip |
+| Tooltip | Theme (Bundle) | Vanilla |
+| Colors | Colored Preview Window | on |
+| Colors | 17 shulker boxes, 17 bundles, generic container | the item's own colour |
 
-The 34 window colours (17 shulker boxes, 17 bundles, plus the generic container)
-are settings too, labelled with the game's own item names.
+Every option keeps the original's default value and translation key, so all 17
+languages resolve; French and English labels and hover explanations were
+rewritten for this port's screen (the French file was missing "Compact Preview
+Item Order" and called the row size a number of columns). The 35 colour rows
+are labelled with the game's own item names and all of them are read by the
+port: none could be dropped without losing a window's tint.
 
 Options the original had that need a server half (ender chest preview and its
 synchronisation), plus `preview.position`, `genericContainerPreview` and

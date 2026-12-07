@@ -27,8 +27,8 @@ express it), **out of scope** (belongs to the Java ecosystem, not the game).
 | 18 | Key bindings: Left Shift, Left Alt, Left Ctrl | `impl/util/Key` | approximated | Horizon settings have no key picker; the three keys are `Choice` settings over the six vanilla Shift/Alt/Ctrl keys, defaulting to the original's left-hand keys, and read live with `ClientHost::is_key_down`. |
 | 19 | Preview options and their defaults | `Configuration.PreviewCategory` | ported | 10 of 12 shipped (`position` and `genericContainerPreview` cannot have an effect, rows 17 and 24). `config::tests::defaults_match_the_original`. |
 | 20 | Tooltip options and their defaults | `Configuration.TooltipCategory` | approximated | `showKeyHints`, `type`, `lootTableInfoType` ported; `hideShulkerBoxLore` is not shipped (row 30). |
-| 21 | Hover explanation for every setting, in all 17 languages | lang files | ported | Each `SettingSpec` uses the original's label key and `.tooltip` key. Two keys were added for the colour rows (`config.color.generic_container`, `config.option.colors.color.tooltip`), translated in all 17 files. |
-| 22 | 17 languages | `assets/shulkerboxtooltip/lang/*.json` | ported | Copied from the jar; the only edits are the two colour keys. |
+| 21 | Hover explanation for every setting, in all 17 languages | lang files | ported | Each `SettingSpec` uses the original's label key and `.tooltip` key. Two keys were added for the colour rows (`config.color.generic_container`, `config.option.colors.color.tooltip`), translated in all 17 files. 0.1.2 rewrote the French and English labels and hover texts (the French file lacked `preview.compact_preview_order` and described the row size as columns); the other 15 files are untouched. |
+| 22 | 17 languages | `assets/shulkerboxtooltip/lang/*.json` | ported | Copied from the jar; edits are the two colour keys and the 0.1.2 French/English copy (`en_gb` also gains `Compact Preview Item Order`). A key a language lacks falls back to `en_us`, which Horizon layers under every language. |
 | 23 | Preview window texture (nine-slice, 32×32, border 7) and mod icon | assets | ported | Copied from the jar (MIT), drawn with `gui_nine_slice("shulkerboxtooltip:shulker_box_tooltip")`. |
 | 24 | `genericContainerPreview`: any item with container data shows a shulker-box-like preview | `GenericContainerPreviewProvider` | blocked | A wasm mod has to subscribe an `ItemPart` to each item id; an arbitrary item cannot be matched. Items with `minecraft:container` that are in the port's own list do preview (chests, furnaces, shelves, …). |
 | 25 | Contents read from the block entity / `minecraft:container` | `PreviewProviderRegistryImpl` | approximated | A wasm mod cannot read the world, so the port reads the item's own component patch (`minecraft:container`, up to 64 entries by slot index) and rebuilds each stack with `ItemStack::from_nbt`. A stack without that component shows no preview or a `???????` lore line, as a server-side preview would. |
@@ -37,18 +37,32 @@ express it), **out of scope** (belongs to the Java ecosystem, not the game).
 | 28 | Registry API for other mods (`ShulkerBoxTooltipApi`, providers, colours) | `api/*` | out of scope | Horizon has no cross-mod Rust API for this; the port is self-contained. |
 | 29 | ModMenu / Cloth Config / Architectury, Jankson config file | `impl/ModMenuCompat`, `impl/config/*Serializer` | out of scope | Fabric-only. Settings live in Horizon's own settings screen. |
 | 30 | `hideShulkerBoxLore` (`ItemStackMixin`) | mixin | blocked | Tooltip lines the game already added cannot be told apart from lore in Horizon's tooltip event, so the option is not shipped. |
-| 31 | Config GUI (categories, colour picker, undo, reset, restart prompts) | `impl/config/gui/*` | out of scope | Horizon draws its settings screen from `SettingSpec`s: categories, labels, hover text and widgets come from the game. |
+| 31 | Config GUI (categories, colour picker, undo, reset, restart prompts) | `impl/config/gui/*` | blocked | Horizon draws a mod's page from its `SettingSpec`s: the widgets, the labels and the hover text come from the game, and API 0.2 has no category, sub-heading, group, collapsing or explicit order — only registration order. The port's four runs are therefore just the order of `config::SETTINGS`. The colour button cycles the 16 dye colours; there is no RGB picker, undo or reset. |
 | 32 | Bundle mouse actions (scroll to change the shown item) | `BundleMouseActionsMixin` | blocked | No scroll-over-tooltip hook. |
 | 33 | Preview key state, tooltip lock state, listeners on every key press | `KeyboardHandlerMixin`, `AbstractContainerScreenMixin` | approximated | Replaced by a live key read (`ClientHost::is_key_down`) at tooltip time; the lock is not reproduced (row 10). |
 
+## Settings screen (0.1.2)
+
+Horizon's page keeps the settings "in registration order" (`NativePage`), so
+`config::SETTINGS` is ordered in four runs: preview (7), keys (4), tooltip and
+theme (4), colours (the `Colored Preview Window` switch followed by the 35
+colour rows). `config::tests::the_page_reads_in_four_runs` locks that order.
+
+No shipped row was removed: the 16 named settings are each read in
+`src/glue.rs`, and each of the 35 colours is read by `Mod::window_color` for its
+own item class (`logic::window_color_key`), whatever the defaults. A row the
+original had but this port cannot honour stays unshipped instead (rows 17, 24,
+27 and 30), so nothing on the page is inert.
+
 ## Verification
 
-- **Ported logic**: `cargo test` in the game checkout, 20 cases on `src/logic.rs`
+- **Ported logic**: `cargo test` in the game checkout, 21 cases on `src/logic.rs`
   and `src/config.rs`, with the values taken from the original's Java.
 - **Glue**: `src/glue.rs` compiles against the checkout's `horizon-mod-api` and
   `cargo horizon-mod build --wasm` packs
-  `target/horizon-mod/shulkerboxtooltip.hmod`; `cargo horizon-mod check` accepts
-  it (mod, API 0.2, client).
+  `target/horizon-mod/shulkerboxtooltip.hmod`. `cargo horizon-mod check` was not
+  run for 0.1.2: it fetches the signed SDK release of the pinned build, which
+  does not exist for this nightly (HTTP 404).
 - **Not run**: the game. No Horizon client on the build machine, so nothing here
   was seen in game. First things to look at in game: the nine-slice window
   texture, item decorations over the window, and the tooltip component's origin.

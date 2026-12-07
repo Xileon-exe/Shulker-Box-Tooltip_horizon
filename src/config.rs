@@ -286,13 +286,29 @@ pub const KEY_OPTION_KEYS: [&str; 6] = [
     "key.keyboard.right.control",
 ];
 
-/// Every setting of this port, in the original's category order, with the
-/// original's label and hover explanation translation keys.
+/// Every setting of this port, in the order the game shows them.
+///
+/// Horizon draws a mod's page as one row per registered setting, in
+/// registration order, and API 0.2 has no sub-heading, no group and no
+/// collapsing (`SettingSpec` carries only a key, a label, a tooltip and a
+/// kind; `NativePage` keeps the settings "in registration order"). The order
+/// below therefore *is* the screen's structure: four runs, the ones a player
+/// touches most first, the 35 window colours last.
+///
+/// The colour run starts with `colors.colored_preview`, the toggle that turns
+/// every colour below it off, so the switch sits next to what it switches.
 pub const SETTINGS: &[SettingSpec] = &[
+    // --- Preview: what the window shows and how it lays out ---------------
     SettingSpec {
         id: "preview.enable",
         label_key: "shulkerboxtooltip.config.option.preview.enable",
         tooltip_key: "shulkerboxtooltip.config.option.preview.enable.tooltip",
+        kind: SettingKind::Bool,
+    },
+    SettingSpec {
+        id: "preview.always_on",
+        label_key: "shulkerboxtooltip.config.option.preview.always_on",
+        tooltip_key: "shulkerboxtooltip.config.option.preview.always_on.tooltip",
         kind: SettingKind::Bool,
     },
     SettingSpec {
@@ -302,10 +318,19 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Bool,
     },
     SettingSpec {
-        id: "preview.always_on",
-        label_key: "shulkerboxtooltip.config.option.preview.always_on",
-        tooltip_key: "shulkerboxtooltip.config.option.preview.always_on.tooltip",
-        kind: SettingKind::Bool,
+        id: "preview.compact_preview_order",
+        label_key: "shulkerboxtooltip.config.option.preview.compact_preview_order",
+        tooltip_key: "shulkerboxtooltip.config.option.preview.compact_preview_order.tooltip",
+        kind: SettingKind::Choice(&[
+            (
+                "stack_size",
+                "shulkerboxtooltip.config.compact_preview_order.stack_size",
+            ),
+            (
+                "preview_order",
+                "shulkerboxtooltip.config.compact_preview_order.preview_order",
+            ),
+        ]),
     },
     SettingSpec {
         id: "preview.compact_preview_nbt_behavior",
@@ -327,53 +352,10 @@ pub const SETTINGS: &[SettingSpec] = &[
         ]),
     },
     SettingSpec {
-        id: "preview.compact_preview_order",
-        label_key: "shulkerboxtooltip.config.option.preview.compact_preview_order",
-        tooltip_key: "shulkerboxtooltip.config.option.preview.compact_preview_order.tooltip",
-        kind: SettingKind::Choice(&[
-            (
-                "stack_size",
-                "shulkerboxtooltip.config.compact_preview_order.stack_size",
-            ),
-            (
-                "preview_order",
-                "shulkerboxtooltip.config.compact_preview_order.preview_order",
-            ),
-        ]),
-    },
-    SettingSpec {
         id: "preview.default_max_row_size",
         label_key: "shulkerboxtooltip.config.option.preview.default_max_row_size",
         tooltip_key: "shulkerboxtooltip.config.option.preview.default_max_row_size.tooltip",
         kind: SettingKind::Range { min: 1.0, max: 9.0 },
-    },
-    SettingSpec {
-        id: "preview.theme",
-        label_key: "shulkerboxtooltip.config.option.preview.theme",
-        tooltip_key: "shulkerboxtooltip.config.option.preview.theme.tooltip",
-        kind: SettingKind::Choice(&[
-            (
-                "shulkerboxtooltip",
-                "shulkerboxtooltip.config.theme.shulkerboxtooltip",
-            ),
-            ("vanilla", "shulkerboxtooltip.config.theme.vanilla"),
-        ]),
-    },
-    SettingSpec {
-        id: "preview.theme_bundle",
-        label_key: "shulkerboxtooltip.config.option.preview.theme_bundle",
-        tooltip_key: "shulkerboxtooltip.config.option.preview.theme_bundle.tooltip",
-        kind: SettingKind::Choice(&[
-            ("vanilla", "shulkerboxtooltip.config.theme.vanilla"),
-            (
-                "vanilla_plus",
-                "shulkerboxtooltip.config.theme.vanilla_plus",
-            ),
-            (
-                "shulkerboxtooltip",
-                "shulkerboxtooltip.config.theme.shulkerboxtooltip",
-            ),
-        ]),
     },
     SettingSpec {
         id: "preview.short_item_counts",
@@ -381,12 +363,32 @@ pub const SETTINGS: &[SettingSpec] = &[
         tooltip_key: "shulkerboxtooltip.config.option.preview.short_item_counts.tooltip",
         kind: SettingKind::Bool,
     },
+    // --- Keys: the three keys and whether their hints show -----------------
+    SettingSpec {
+        id: "controls.preview_key",
+        label_key: "shulkerboxtooltip.config.option.controls.preview_key",
+        tooltip_key: "shulkerboxtooltip.config.option.controls.preview_key.tooltip",
+        kind: SettingKind::Choice(&KEY_OPTIONS),
+    },
+    SettingSpec {
+        id: "controls.full_preview_key",
+        label_key: "shulkerboxtooltip.config.option.controls.full_preview_key",
+        tooltip_key: "shulkerboxtooltip.config.option.controls.full_preview_key.tooltip",
+        kind: SettingKind::Choice(&KEY_OPTIONS),
+    },
+    SettingSpec {
+        id: "controls.lock_tooltip_key",
+        label_key: "shulkerboxtooltip.config.option.controls.lock_tooltip_key",
+        tooltip_key: "shulkerboxtooltip.config.option.controls.lock_tooltip_key.tooltip",
+        kind: SettingKind::Choice(&KEY_OPTIONS),
+    },
     SettingSpec {
         id: "tooltip.show_key_hints",
         label_key: "shulkerboxtooltip.config.option.tooltip.show_key_hints",
         tooltip_key: "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip",
         kind: SettingKind::Bool,
     },
+    // --- Tooltip and theme: what the window says and how it looks ----------
     SettingSpec {
         id: "tooltip.type",
         label_key: "shulkerboxtooltip.config.option.tooltip.type",
@@ -417,28 +419,39 @@ pub const SETTINGS: &[SettingSpec] = &[
         ]),
     },
     SettingSpec {
+        id: "preview.theme",
+        label_key: "shulkerboxtooltip.config.option.preview.theme",
+        tooltip_key: "shulkerboxtooltip.config.option.preview.theme.tooltip",
+        kind: SettingKind::Choice(&[
+            (
+                "shulkerboxtooltip",
+                "shulkerboxtooltip.config.theme.shulkerboxtooltip",
+            ),
+            ("vanilla", "shulkerboxtooltip.config.theme.vanilla"),
+        ]),
+    },
+    SettingSpec {
+        id: "preview.theme_bundle",
+        label_key: "shulkerboxtooltip.config.option.preview.theme_bundle",
+        tooltip_key: "shulkerboxtooltip.config.option.preview.theme_bundle.tooltip",
+        kind: SettingKind::Choice(&[
+            ("vanilla", "shulkerboxtooltip.config.theme.vanilla"),
+            (
+                "vanilla_plus",
+                "shulkerboxtooltip.config.theme.vanilla_plus",
+            ),
+            (
+                "shulkerboxtooltip",
+                "shulkerboxtooltip.config.theme.shulkerboxtooltip",
+            ),
+        ]),
+    },
+    // --- Colours: the switch, then the 35 window colours (logic.rs) --------
+    SettingSpec {
         id: "colors.colored_preview",
         label_key: "shulkerboxtooltip.config.option.colors.colored_preview",
         tooltip_key: "shulkerboxtooltip.config.option.colors.colored_preview.tooltip",
         kind: SettingKind::Bool,
-    },
-    SettingSpec {
-        id: "controls.preview_key",
-        label_key: "shulkerboxtooltip.config.option.controls.preview_key",
-        tooltip_key: "shulkerboxtooltip.config.option.controls.preview_key.tooltip",
-        kind: SettingKind::Choice(&KEY_OPTIONS),
-    },
-    SettingSpec {
-        id: "controls.full_preview_key",
-        label_key: "shulkerboxtooltip.config.option.controls.full_preview_key",
-        tooltip_key: "shulkerboxtooltip.config.option.controls.full_preview_key.tooltip",
-        kind: SettingKind::Choice(&KEY_OPTIONS),
-    },
-    SettingSpec {
-        id: "controls.lock_tooltip_key",
-        label_key: "shulkerboxtooltip.config.option.controls.lock_tooltip_key",
-        tooltip_key: "shulkerboxtooltip.config.option.controls.lock_tooltip_key.tooltip",
-        kind: SettingKind::Choice(&KEY_OPTIONS),
     },
 ];
 
@@ -495,6 +508,36 @@ mod tests {
                 s.id
             );
         }
+    }
+
+    /// The game draws one row per setting, in registration order, and API 0.2
+    /// offers no heading: this order is the screen's only structure. Four
+    /// runs, the everyday settings first, the 35 colours last, and the colour
+    /// toggle immediately before the colours it switches off.
+    #[test]
+    fn the_page_reads_in_four_runs() {
+        let ids: Vec<&str> = SETTINGS.iter().map(|s| s.id).collect();
+        assert_eq!(
+            ids,
+            [
+                "preview.enable",
+                "preview.always_on",
+                "preview.swap_modes",
+                "preview.compact_preview_order",
+                "preview.compact_preview_nbt_behavior",
+                "preview.default_max_row_size",
+                "preview.short_item_counts",
+                "controls.preview_key",
+                "controls.full_preview_key",
+                "controls.lock_tooltip_key",
+                "tooltip.show_key_hints",
+                "tooltip.type",
+                "tooltip.loot_table_info_type",
+                "preview.theme",
+                "preview.theme_bundle",
+                "colors.colored_preview",
+            ]
+        );
     }
 
     #[test]
