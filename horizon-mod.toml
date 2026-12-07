@@ -1,6 +1,6 @@
 id = "shulkerboxtooltip"
 name = "Shulker Box Tooltip"
-version = "0.1.0"
+version = "0.1.1"
 description = "What's in my shulker box?"
 authors = ["Léo (Xileon-exe)"]
 license = "MIT"
@@ -14,5 +14,5 @@ side = "client"
 capabilities = ["registries"]
 
 [wasm]
-sha512 = "dd920b99b1ca8b263a888f2fa771941f4e72ee01eab392ff47902f3166e036844d0f749a88e7f2a753ea5709a4de1a50a18b071d942767662534924ce0e70240"
+sha512 = "a6316a6f5865a5d7900e91fcd5ac8c6ec3dcc469b91b545b7c35a2d8bfc13edd9842c4c5d73aa8b00a99efdf77f07fa513b203c5b26b45f4a00e64b6b6985382"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

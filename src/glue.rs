@@ -8,7 +8,7 @@
 
 use mod_api::text::TextStyle;
 use mod_api::{
-    self, ClientHost, Compound, HookId, Hooks, ItemPart, ItemStack, Registrar,
+    self, ClientHost, Compound, Hooks, ItemPart, ItemStack, Registrar,
     RegistrationContext, SettingSpec, Text, TooltipComponentDrawEvent, TooltipComponentEvent,
     TooltipEvent,
 };
@@ -591,11 +591,8 @@ fn loot_table_id(stack: &ItemStack) -> Option<String> {
     }
 }
 
+#[mod_api::horizon_part]
 impl ItemPart for ContainerPart {
-    fn item_subscribed(&self) -> &'static [Option<HookId>] {
-        &[]
-    }
-
     /// The preview window's size, or `None` while no preview is shown
     /// (`PreviewClientTooltipComponent.getWidth`/`getHeight`).
     fn tooltip_component(
