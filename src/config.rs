@@ -1,13 +1,14 @@
 //! The mod's settings, ported one for one from the original
 //! `impl/config/Configuration.java` and `impl/config/ClientConfiguration.java`.
 //!
-//! Every field keeps the original name, default value and lang keys: the labels
-//! and the hover explanations are the original translation keys, so all 17
-//! languages the original ships are already translated.
+//! Every field keeps the original's name, default value and lang keys: the
+//! labels and the hover explanations are the original translation keys, so all
+//! 17 languages the original ships are already translated.
 //!
 //! Settings the original has but this port cannot honour on Horizon are not
-//! listed here (they had no real effect): see `PARITY.md`, rows
-//! `preview.serverIntegration`, `server.*` and the ender chest preview.
+//! listed (they would have no effect): see `PARITY.md`, the rows on the server
+//! category, the ender chest preview, `position`, `genericContainerPreview` and
+//! `hideShulkerBoxLore`.
 
 /// `Configuration.LootTableInfoType`: what the tooltip says about `container_loot`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,31 +46,20 @@ impl TooltipType {
     }
 }
 
-/// `Configuration.PreviewPosition`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PreviewPosition {
-    Inside,
-    Outside,
-    OutsideTop,
-    OutsideBottom,
-}
-
-impl PreviewPosition {
-    pub fn lang_key(self) -> &'static str {
-        match self {
-            Self::Inside => "shulkerboxtooltip.config.preview_position.inside",
-            Self::Outside => "shulkerboxtooltip.config.preview_position.outside",
-            Self::OutsideTop => "shulkerboxtooltip.config.preview_position.outside_top",
-            Self::OutsideBottom => "shulkerboxtooltip.config.preview_position.outside_bottom",
-        }
-    }
-}
-
 /// `api/config/Theme`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Theme {
     ShulkerBoxTooltip,
     Vanilla,
+}
+
+impl Theme {
+    pub fn lang_key(self) -> &'static str {
+        match self {
+            Self::ShulkerBoxTooltip => "shulkerboxtooltip.config.theme.shulkerboxtooltip",
+            Self::Vanilla => "shulkerboxtooltip.config.theme.vanilla",
+        }
+    }
 }
 
 /// `impl/config/BundleTheme`.
@@ -87,14 +77,6 @@ impl BundleTheme {
             Self::VanillaPlus => "shulkerboxtooltip.config.theme.vanilla_plus",
             Self::ShulkerBoxTooltip => "shulkerboxtooltip.config.theme.shulkerboxtooltip",
         }
-    }
-}
-
-/// `api/config/Theme`'s lang keys.
-pub fn theme_lang_key(theme: Theme) -> &'static str {
-    match theme {
-        Theme::ShulkerBoxTooltip => "shulkerboxtooltip.config.theme.shulkerboxtooltip",
-        Theme::Vanilla => "shulkerboxtooltip.config.theme.vanilla",
     }
 }
 
@@ -151,12 +133,8 @@ pub struct PreviewCategory {
     pub theme: Theme,
     /// `themeBundle = VANILLA` (the original's default: bundles untouched)
     pub theme_bundle: BundleTheme,
-    /// `position = INSIDE`
-    pub position: PreviewPosition,
     /// `shortItemCounts = true`
     pub short_item_counts: bool,
-    /// `genericContainerPreview = true`
-    pub generic_container_preview: bool,
 }
 
 impl Default for PreviewCategory {
@@ -170,9 +148,7 @@ impl Default for PreviewCategory {
             default_max_row_size: 9,
             theme: Theme::ShulkerBoxTooltip,
             theme_bundle: BundleTheme::Vanilla,
-            position: PreviewPosition::Inside,
             short_item_counts: true,
-            generic_container_preview: true,
         }
     }
 }
@@ -186,8 +162,6 @@ pub struct TooltipCategory {
     pub tooltip_type: TooltipType,
     /// `lootTableInfoType = HIDE`
     pub loot_table_info_type: LootTableInfoType,
-    /// `hideShulkerBoxLore = false`
-    pub hide_shulker_box_lore: bool,
 }
 
 impl Default for TooltipCategory {
@@ -196,48 +170,43 @@ impl Default for TooltipCategory {
             show_key_hints: true,
             tooltip_type: TooltipType::Mod,
             loot_table_info_type: LootTableInfoType::Hide,
-            hide_shulker_box_lore: false,
         }
     }
 }
 
-/// `ClientConfiguration.ColorsCategory`.
+/// `ClientConfiguration.ColorsCategory`, minus the per-key colours (they are
+/// read one by one, see `logic::WindowColorKey`).
 #[derive(Clone, Debug)]
 pub struct ColorsCategory {
     /// `coloredPreview = true`
     pub colored_preview: bool,
-    /// Per colour key overrides, by `ColorRegistry` id (`default`, `shulker_box`,
-    /// `orange_shulker_box`, `bundle`…). Absent means the original default.
-    pub colors: Vec<(String, i32)>,
 }
 
 impl Default for ColorsCategory {
     fn default() -> Self {
         Self {
             colored_preview: true,
-            colors: Vec::new(),
         }
     }
 }
 
-/// `ClientConfiguration.ControlsCategory`. Key numbers are vanilla's
-/// `InputConstants` key codes, as in `impl/util/Key.java`.
+/// `ClientConfiguration.ControlsCategory`: the vanilla key names the game reads.
 #[derive(Clone, Debug)]
 pub struct ControlsCategory {
-    /// `defaultPreviewKey()`: key.keyboard.left.shift (340)
-    pub preview_key: i32,
-    /// `defaultFullPreviewKey()`: key.keyboard.left.alt (342)
-    pub full_preview_key: i32,
-    /// `defaultLockTooltipKey()`: key.keyboard.left.control (341)
-    pub lock_tooltip_key: i32,
+    /// `Key.defaultPreviewKey()`: `key.keyboard.left.shift`
+    pub preview_key: String,
+    /// `Key.defaultFullPreviewKey()`: `key.keyboard.left.alt`
+    pub full_preview_key: String,
+    /// `Key.defaultLockTooltipKey()`: `key.keyboard.left.control`
+    pub lock_tooltip_key: String,
 }
 
 impl Default for ControlsCategory {
     fn default() -> Self {
         Self {
-            preview_key: 340,
-            full_preview_key: 342,
-            lock_tooltip_key: 341,
+            preview_key: "key.keyboard.left.shift".to_owned(),
+            full_preview_key: "key.keyboard.left.alt".to_owned(),
+            lock_tooltip_key: "key.keyboard.left.control".to_owned(),
         }
     }
 }
@@ -288,11 +257,34 @@ pub struct SettingSpec {
 
 pub enum SettingKind {
     Bool,
-    Int { min: i32, max: i32 },
+    Range { min: f64, max: f64 },
     /// A fixed list of options, each with its lang key.
     Choice(&'static [(&'static str, &'static str)]),
-    Key,
+    /// A colour, `0xRRGGBB`.
+    Color,
 }
+
+/// The keys a control can be bound to, as vanilla names them. Horizon's
+/// settings have no key picker, so the port offers the original's defaults and
+/// their right-hand twins as a fixed list.
+pub const KEY_OPTIONS: [(&str, &str); 6] = [
+    ("key.keyboard.left.shift", "key.keyboard.left.shift"),
+    ("key.keyboard.left.alt", "key.keyboard.left.alt"),
+    ("key.keyboard.left.control", "key.keyboard.left.control"),
+    ("key.keyboard.right.shift", "key.keyboard.right.shift"),
+    ("key.keyboard.right.alt", "key.keyboard.right.alt"),
+    ("key.keyboard.right.control", "key.keyboard.right.control"),
+];
+
+/// The keys of `KEY_OPTIONS`, in the same order.
+pub const KEY_OPTION_KEYS: [&str; 6] = [
+    "key.keyboard.left.shift",
+    "key.keyboard.left.alt",
+    "key.keyboard.left.control",
+    "key.keyboard.right.shift",
+    "key.keyboard.right.alt",
+    "key.keyboard.right.control",
+];
 
 /// Every setting of this port, in the original's category order, with the
 /// original's label and hover explanation translation keys.
@@ -353,7 +345,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         id: "preview.default_max_row_size",
         label_key: "shulkerboxtooltip.config.option.preview.default_max_row_size",
         tooltip_key: "shulkerboxtooltip.config.option.preview.default_max_row_size.tooltip",
-        kind: SettingKind::Int { min: 1, max: 9 },
+        kind: SettingKind::Range { min: 1.0, max: 9.0 },
     },
     SettingSpec {
         id: "preview.theme",
@@ -384,38 +376,9 @@ pub const SETTINGS: &[SettingSpec] = &[
         ]),
     },
     SettingSpec {
-        id: "preview.position",
-        label_key: "shulkerboxtooltip.config.option.preview.position",
-        tooltip_key: "shulkerboxtooltip.config.option.preview.position.tooltip",
-        kind: SettingKind::Choice(&[
-            (
-                "inside",
-                "shulkerboxtooltip.config.preview_position.inside",
-            ),
-            (
-                "outside",
-                "shulkerboxtooltip.config.preview_position.outside",
-            ),
-            (
-                "outside_top",
-                "shulkerboxtooltip.config.preview_position.outside_top",
-            ),
-            (
-                "outside_bottom",
-                "shulkerboxtooltip.config.preview_position.outside_bottom",
-            ),
-        ]),
-    },
-    SettingSpec {
         id: "preview.short_item_counts",
         label_key: "shulkerboxtooltip.config.option.preview.short_item_counts",
         tooltip_key: "shulkerboxtooltip.config.option.preview.short_item_counts.tooltip",
-        kind: SettingKind::Bool,
-    },
-    SettingSpec {
-        id: "preview.generic_container_preview",
-        label_key: "shulkerboxtooltip.config.option.preview.generic_container_preview",
-        tooltip_key: "shulkerboxtooltip.config.option.preview.generic_container_preview.tooltip",
         kind: SettingKind::Bool,
     },
     SettingSpec {
@@ -454,12 +417,6 @@ pub const SETTINGS: &[SettingSpec] = &[
         ]),
     },
     SettingSpec {
-        id: "tooltip.hide_shulker_box_lore",
-        label_key: "shulkerboxtooltip.config.option.tooltip.hide_shulker_box_lore",
-        tooltip_key: "shulkerboxtooltip.config.option.tooltip.hide_shulker_box_lore.tooltip",
-        kind: SettingKind::Bool,
-    },
-    SettingSpec {
         id: "colors.colored_preview",
         label_key: "shulkerboxtooltip.config.option.colors.colored_preview",
         tooltip_key: "shulkerboxtooltip.config.option.colors.colored_preview.tooltip",
@@ -469,21 +426,30 @@ pub const SETTINGS: &[SettingSpec] = &[
         id: "controls.preview_key",
         label_key: "shulkerboxtooltip.config.option.controls.preview_key",
         tooltip_key: "shulkerboxtooltip.config.option.controls.preview_key.tooltip",
-        kind: SettingKind::Key,
+        kind: SettingKind::Choice(&KEY_OPTIONS),
     },
     SettingSpec {
         id: "controls.full_preview_key",
         label_key: "shulkerboxtooltip.config.option.controls.full_preview_key",
         tooltip_key: "shulkerboxtooltip.config.option.controls.full_preview_key.tooltip",
-        kind: SettingKind::Key,
+        kind: SettingKind::Choice(&KEY_OPTIONS),
     },
     SettingSpec {
         id: "controls.lock_tooltip_key",
         label_key: "shulkerboxtooltip.config.option.controls.lock_tooltip_key",
         tooltip_key: "shulkerboxtooltip.config.option.controls.lock_tooltip_key.tooltip",
-        kind: SettingKind::Key,
+        kind: SettingKind::Choice(&KEY_OPTIONS),
     },
 ];
+
+/// The default a control setting starts on, by `SETTINGS` id.
+pub fn default_key_index(id: &str) -> usize {
+    match id {
+        "controls.preview_key" => 0,
+        "controls.full_preview_key" => 1,
+        _ => 2,
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -506,24 +472,21 @@ mod tests {
         assert_eq!(c.preview.default_max_row_size, 9);
         assert_eq!(c.preview.theme, Theme::ShulkerBoxTooltip);
         assert_eq!(c.preview.theme_bundle, BundleTheme::Vanilla);
-        assert_eq!(c.preview.position, PreviewPosition::Inside);
         assert!(c.preview.short_item_counts);
-        assert!(c.preview.generic_container_preview);
 
         assert!(c.tooltip.show_key_hints);
         assert_eq!(c.tooltip.tooltip_type, TooltipType::Mod);
         assert_eq!(c.tooltip.loot_table_info_type, LootTableInfoType::Hide);
-        assert!(!c.tooltip.hide_shulker_box_lore);
 
         assert!(c.colors.colored_preview);
-        assert_eq!(c.controls.preview_key, 340);
-        assert_eq!(c.controls.full_preview_key, 342);
-        assert_eq!(c.controls.lock_tooltip_key, 341);
+        assert_eq!(c.controls.preview_key, "key.keyboard.left.shift");
+        assert_eq!(c.controls.full_preview_key, "key.keyboard.left.alt");
+        assert_eq!(c.controls.lock_tooltip_key, "key.keyboard.left.control");
     }
 
     #[test]
     fn every_setting_has_a_label_and_a_hover_explanation() {
-        assert_eq!(SETTINGS.len(), 19);
+        assert_eq!(SETTINGS.len(), 16);
         for s in SETTINGS {
             assert!(!s.label_key.is_empty(), "{}", s.id);
             assert!(
@@ -532,5 +495,18 @@ mod tests {
                 s.id
             );
         }
+    }
+
+    #[test]
+    fn control_defaults_are_the_original_keys() {
+        assert_eq!(KEY_OPTION_KEYS[default_key_index("controls.preview_key")], "key.keyboard.left.shift");
+        assert_eq!(
+            KEY_OPTION_KEYS[default_key_index("controls.full_preview_key")],
+            "key.keyboard.left.alt"
+        );
+        assert_eq!(
+            KEY_OPTION_KEYS[default_key_index("controls.lock_tooltip_key")],
+            "key.keyboard.left.control"
+        );
     }
 }

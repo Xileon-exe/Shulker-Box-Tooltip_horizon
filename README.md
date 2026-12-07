@@ -8,18 +8,18 @@ inventory and the mod shows its contents, with the same keys, colours, tooltips
 and settings as the original.
 
 Horizon is Minecraft: Java Edition in Rust. Java mods do not run on it, so this is
-not a conversion of the jar: it is the original's behaviour, re-implemented in
-Rust against Horizon's mod API and built to WebAssembly.
+not a conversion of the jar: the original's behaviour is re-implemented in Rust
+against Horizon's mod API and built to WebAssembly.
 
 ## Status
 
 | Part | State |
 |---|---|
-| Logic (merging, ordering, sizes, hints, colours, abbreviations) | **Ported and tested**: 18 `cargo test` cases with values taken from the original's Java |
-| Settings, defaults, hover explanations, 17 languages | **Ported**: 16 options, every default and translation from the original |
-| Horizon glue (`src/glue.rs`) | **Compiled** against the game checkout's own `horizon-mod-api` |
-| `.hmod` | **Built**: `cargo horizon-mod build --wasm` against the game tree |
-| In game | **Not run**: no game client on the build machine |
+| Logic (merging, ordering, sizes, hints, colours, abbreviations, layout) | Ported and tested: 20 `cargo test` cases, values taken from the original's Java |
+| Settings, defaults, hover explanations, 17 languages | Ported: 16 options, every default from the original |
+| Horizon glue (`src/glue.rs`) | Compiles against the game checkout's own `horizon-mod-api` |
+| `.hmod` | Built with `cargo horizon-mod build --wasm` against a Horizon checkout |
+| In game | **Not run**: no Horizon client on the build machine |
 
 `PARITY.md` is the ledger: one row per behaviour of the original 5.4.1 and where
 this port stands. Read it before trusting a feature.
@@ -28,88 +28,100 @@ this port stands. Read it before trusting a feature.
 
 - **Compact preview** while the preview key is held: every distinct item of the
   container, counts merged, largest stacks first, large counts abbreviated
-  (`1.2k`, `9.9k`).
-- **Full preview**: the whole container, inactive slots dimmed.
+  (`1.2k`, `1M`).
+- **Full preview**: the whole container in the original's grid.
 - **Key hints in the tooltip** (`Shift: view contents`, `Alt+Shift: view full
   contents`, `Ctrl: lock tooltip`), gold key, white text.
-- **Coloured windows**: the shulker box's dye, or the bundle's, with per-key colours.
-- **Vanilla theme** for bundles, and `SHULKERBOXTOOLTIP`'s own theme for the rest.
+- **Coloured windows**: the shulker box's dye, the bundle's, or a per-item colour.
+- **Themes**: ShulkerBoxTooltip's own window, or the vanilla bundle look (24 px
+  slots), chosen separately for containers and for bundles.
 - Shulker boxes (all 17 colours), bundles, chests, barrels, furnaces, hoppers,
-  dispensers, droppers, brewing stands, lecterns, decorated pots, shelves.
+  dispensers, droppers, brewing stands, decorated pots, shelves, and any item with
+  a `minecraft:container` component.
 
 ## Settings
 
 Every option keeps the original's name, default value and translation keys, so
-the labels and their hover explanations are already translated into all 17
-languages the original ships.
+the labels and their hover explanations come from the original's own language
+files.
 
 | Setting | Default |
 |---|---|
 | Preview > Enable Preview | on |
 | Preview > Swap Modes | off |
 | Preview > Always On | off |
-| Preview > Compact Preview Item Components | Separate Items |
+| Preview > Compact Preview Item Components | Separate |
 | Preview > Compact Preview Item Order | Stack Size |
 | Preview > Maximum Row Size | 9 |
 | Preview > Theme | ShulkerBoxTooltip |
 | Preview > Theme (Bundle) | Vanilla |
-| Preview > Window Position | Inside |
 | Preview > Abbreviate large item counts | on |
-| Preview > Generic Container Preview | on |
 | Tooltip > Show Key Hints | on |
 | Tooltip > Tooltip Type | Modded |
 | Tooltip > Loot Table Info Type | Hide |
-| Tooltip > Hide Shulker Box Lore | off |
 | Colors > Colored Preview Window | on |
 | Controls > Open Stack Preview | Left Shift |
 | Controls > Open Stack Full Preview | Left Alt |
 | Controls > Lock Tooltip | Left Ctrl |
 
-Settings the original had that need a server half (ender chest preview and its
-sync options) are not shipped: without the networking they had no effect. See
-`PARITY.md`, rows 26–27.
+The 34 window colours (17 shulker boxes, 17 bundles, plus the generic container)
+are settings too, labelled with the game's own item names.
+
+Options the original had that need a server half (ender chest preview and its
+synchronisation), plus `preview.position`, `genericContainerPreview` and
+`hideShulkerBoxLore`, are not shipped: on Horizon they could not have an effect.
+`PARITY.md` says why for each.
 
 ## Build
 
 The mod builds against a Horizon game checkout, the way the game's own wasm
-examples do: the `horizon-mod-api` dependency is a path into that tree, so no
-signed SDK download is needed.
+examples do: `horizon-mod-api` is a path into that tree.
 
 ```sh
 git clone https://gitlab.com/horizon-rust/horizon.git horizon
 cd horizon
+rustup toolchain install 1.99.1 --profile minimal --component rust-src
 cargo install --locked --path crates/cargo-horizon-mod --root "$HOME/.cargo"
-# put this repository's sources in a folder inside the checkout, e.g. shulkerboxtooltip/
+
+# this repository's sources, inside the checkout (the .git folder is not needed)
+cp -r /path/to/Shulker-Box-Tooltip_horizon ./shulkerboxtooltip
 cd shulkerboxtooltip
-CARGO_BUILD_JOBS=1 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_DEBUG=false CARGO_PROFILE_RELEASE_INCREMENTAL=false CARGO_PROFILE_RELEASE_LTO=false   cargo horizon-mod build --wasm
+
+CARGO_BUILD_JOBS=1 \
+CARGO_PROFILE_HORIZON_WASM_CODEGEN_UNITS=16 \
+CARGO_PROFILE_HORIZON_WASM_DEBUG=false \
+CARGO_PROFILE_HORIZON_WASM_INCREMENTAL=false \
+CARGO_PROFILE_HORIZON_WASM_LTO=false \
+cargo horizon-mod build --wasm
 ```
 
-`Cargo.toml` ships the tool's own template form (`.horizon/sdk/api/crates/horizon-mod-api`
-plus `[package.metadata.horizon] sdk`); in a game checkout, point the dependency at
-`../crates/horizon-mod-api` instead and `cargo horizon-mod` builds against that tree.
+The build writes `shulkerboxtooltip.hmod` to `target/horizon-mod/`. `mod.wasm`
+beside the manifest is the same code unpacked.
 
-The build writes `mod.wasm` beside the manifest, records it in `[wasm]` and packs
-`target/horizon-mod/shulkerboxtooltip-5.4.1.hmod`.
+One job, no debug info, no incremental compilation, no LTO: the variables are
+needed because `cargo horizon-mod` builds the mod in its own group workspace,
+whose `horizon-wasm` profile wins over this crate's `[profile.*]` sections.
+
+`codegen-units` is the one setting the tool keeps for itself: it passes
+`--config profile.horizon-wasm.codegen-units=1` on the `cargo` command line, and a
+command-line config wins over these variables, so the wasm is built with one code
+unit. That is the tool's requirement for a mod that ends up in a shared group
+member, not something this repository can change; `16` was tried and had no
+effect.
 
 Install: copy the `.hmod` into the game folder's `horizon-mods/` and add
 `mod.shulkerboxtooltip:true` to `horizon-mods.txt` beside `options.txt`.
 
-The build machine had ~2 GiB of free RAM, hence `CARGO_BUILD_JOBS=1`,
-`codegen-units = 16`, `debug = false`, `incremental = false` and no LTO.
-
 ## Tests
 
-The logic is plain Rust and needs no SDK:
+The logic and the settings table are plain Rust; they need the game checkout but
+no game and no GPU:
 
 ```sh
-cp Cargo.test.toml Cargo.toml     # drops the optional SDK dependency
+cd horizon/shulkerboxtooltip
 cargo test
-git checkout -- Cargo.toml        # or restore the real manifest
 ```
-
-`Cargo.toml` is the real manifest: its `horizon-mod-api` dependency points into
-`.horizon/sdk/`, which only the mod tool creates.
 
 ## Licence
 
-MIT, the original's licence. `LICENSE`, `NOTICE.md` and `PARITY.md`.
+MIT, the original's licence. See `LICENSE`, `NOTICE.md` and `PARITY.md`.

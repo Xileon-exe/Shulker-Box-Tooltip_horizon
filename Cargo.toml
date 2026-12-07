@@ -2,35 +2,15 @@
 name = "shulkerboxtooltip"
 version = "5.4.1"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.99"
 description = "What's in my shulker box?"
 license = "MIT"
 authors = ["Léo (Xileon-exe)"]
 publish = false
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-# The Horizon mod itself. Off for `cargo test --no-default-features`, which
-# builds only the pure ported logic (no SDK present in this checkout).
-default = ["horizon"]
-# The pinned SDK that `cargo horizon-mod new --template wasm` fetches into
-# .horizon/sdk/. Kept out of git: see README "Build".
-horizon = ["dep:horizon-mod-api"]
+# The mod lives inside a Horizon game checkout (see README, "Build"): its own
+# workspace keeps Cargo from joining the game's.
+[workspace]
 
 [dependencies]
-horizon-mod-api = { path = ".horizon/sdk/horizon-mod-api", optional = true }
-
-# The game build the mod is made for: `cargo horizon-mod update` rewrites this.
-[package.metadata.horizon]
-sdk = ""
-
-[profile.release]
-# The build machine for this port has ~2 GiB of RAM (see README).
-codegen-units = 16
-debug = false
-incremental = false
-lto = false
-opt-level = "s"
-panic = "abort"
+horizon-mod-api = { path = "../crates/horizon-mod-api" }

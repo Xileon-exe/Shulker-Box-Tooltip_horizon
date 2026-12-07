@@ -1,70 +1,485 @@
-//! The Horizon glue: one `impl Hooks` and one `ItemPart` for container items.
+//! The Horizon glue: one `ItemPart` per container item, with the original's
+//! preview window, tooltip lines and key hints.
 //!
-//! A WebAssembly guest cannot read the world, so the preview reads the item's
+//! A WebAssembly mod cannot read the world, so the preview reads the stack's
 //! own component patch (`minecraft:container`, `minecraft:bundle_contents`)
-//! and rebuilds each child stack with `ItemStack::from_nbt`. The window uses
-//! the original's sizes, nine-slice background, colours and item decorations.
+//! and rebuilds each child stack with `ItemStack::from_nbt`. Sizes, colours,
+//! merging, ordering and the text are the original's, from `crate::logic`.
 
-use mod_api::{
-    self, ClientHost, Compound, HookId, Hooks, ItemPart, ItemStack, ItemTooltipEvent,
-    RegistrationContext, Registrar, SettingSpec, Tag, Text, TooltipComponentDrawEvent,
-    TooltipComponentEvent,
-};
 use mod_api::text::TextStyle;
+use mod_api::{
+    self, ClientHost, Compound, HookId, Hooks, ItemPart, ItemStack, Registrar,
+    RegistrationContext, SettingSpec, Text, TooltipComponentDrawEvent, TooltipComponentEvent,
+    TooltipEvent,
+};
 
 use crate::config::{
-    self, BundleTheme, CompactPreviewOrder, Config, ItemStackMergingStrategy, PreviewPosition,
-    Theme, TooltipType,
+    self, BundleTheme, CompactPreviewOrder, Config, ItemStackMergingStrategy, LootTableInfoType,
+    Theme, TooltipType, KEY_OPTION_KEYS,
 };
-use crate::logic::{self, PreviewKind, PreviewType, Stack};
+use crate::logic::{self, Kind, PreviewType, ProviderSpec, Stack};
 
-pub const MOD_ID: &str = "shulkerboxtooltip";
 
-/// The original's default keys: Left Shift, Left Alt, Left Control.
-const PREVIEW_KEY: &str = "key.keyboard.left.shift";
-const FULL_PREVIEW_KEY: &str = "key.keyboard.left.alt";
-const LOCK_KEY: &str = "key.keyboard.left.control";
-
-/// `ChatFormatting.GRAY`, as `rgba` packs it (ARGB).
+/// `ChatFormatting.GRAY`, as `rgba` packs it.
 const GRAY: u32 = 0xFFAA_AAAA;
+/// `u32::MAX` keeps a text's own colour.
+const OWN_COLOR: u32 = u32::MAX;
+/// `GuiGraphics.blitSprite` fallback when the vanilla slot sprite is missing.
+const VANILLA_SLOT_FALLBACK: u32 = 0x8B8B8B8B;
 
-/// Every item the original previews.
-pub const CONTAINER_ITEMS: &[&str] = &[
-    "minecraft:shulker_box",
-    "minecraft:white_shulker_box",
-    "minecraft:orange_shulker_box",
-    "minecraft:magenta_shulker_box",
-    "minecraft:light_blue_shulker_box",
-    "minecraft:yellow_shulker_box",
-    "minecraft:lime_shulker_box",
-    "minecraft:pink_shulker_box",
-    "minecraft:gray_shulker_box",
-    "minecraft:light_gray_shulker_box",
-    "minecraft:cyan_shulker_box",
-    "minecraft:purple_shulker_box",
-    "minecraft:blue_shulker_box",
-    "minecraft:brown_shulker_box",
-    "minecraft:green_shulker_box",
-    "minecraft:red_shulker_box",
-    "minecraft:black_shulker_box",
-    "minecraft:bundle",
-    "minecraft:white_bundle",
-    "minecraft:orange_bundle",
-    "minecraft:magenta_bundle",
-    "minecraft:light_blue_bundle",
-    "minecraft:yellow_bundle",
-    "minecraft:lime_bundle",
-    "minecraft:pink_bundle",
-    "minecraft:gray_bundle",
-    "minecraft:light_gray_bundle",
-    "minecraft:cyan_bundle",
-    "minecraft:purple_bundle",
-    "minecraft:blue_bundle",
-    "minecraft:brown_bundle",
-    "minecraft:green_bundle",
-    "minecraft:red_bundle",
-    "minecraft:black_bundle",
+/// The preview window's nine-slice texture, from the original's assets.
+const WINDOW_TEXTURE: &str = "shulkerboxtooltip:shulker_box_tooltip";
+/// The vanilla bundle preview sprites the original's vanilla theme draws.
+const VANILLA_SLOT_SPRITE: &str = "minecraft:container/bundle/slot_background";
+
+/// The mod.
+#[derive(Default)]
+pub struct Mod;
+
+/// The part attached to one container item; it knows its own item id.
+#[derive(Clone)]
+struct ContainerPart {
+    item: &'static str,
+}
+
+/// One slot of a container, as the preview draws it.
+struct Slot {
+    id: String,
+    components: String,
+    count: i32,
+    stack: ItemStack,
+}
+
+/// A container's contents, read once per hook call.
+struct Contents {
+    slots: Vec<Option<Slot>>,
+    non_empty: usize,
+    has_container_component: bool,
+    has_loot_table: bool,
+}
+
+impl Contents {
+    fn inventory(&self) -> Vec<Stack> {
+        self.slots
+            .iter()
+            .map(|slot| match slot {
+                Some(slot) => Stack::new(&slot.id, &slot.components, slot.count),
+                None => Stack::empty(),
+            })
+            .collect()
+    }
+}
+
+// --- settings ---------------------------------------------------------------
+
+fn config(host: &dyn ClientHost) -> Config {
+    let mut config = Config::default();
+
+    let toggle = |key: &str, default: bool| host.setting_bool(key).unwrap_or(default);
+    let choice = |key: &str, default: usize| {
+        host.setting_choice(key)
+            .map(|index| index as usize)
+            .unwrap_or(default)
+    };
+    let key_of = |key: &str, default: usize| {
+        let index = host
+            .setting_choice(key)
+            .map(|index| index as usize)
+            .unwrap_or(default);
+        KEY_OPTION_KEYS
+            .get(index)
+            .copied()
+            .unwrap_or(KEY_OPTION_KEYS[default])
+            .to_owned()
+    };
+
+    config.preview.enable = toggle("preview.enable", config.preview.enable);
+    config.preview.swap_modes = toggle("preview.swap_modes", config.preview.swap_modes);
+    config.preview.always_on = toggle("preview.always_on", config.preview.always_on);
+    config.preview.compact_preview_component_behavior =
+        match choice("preview.compact_preview_nbt_behavior", 2) {
+            0 => ItemStackMergingStrategy::Ignore,
+            1 => ItemStackMergingStrategy::FirstItem,
+            _ => ItemStackMergingStrategy::Separate,
+        };
+    config.preview.compact_preview_order = match choice("preview.compact_preview_order", 0) {
+        1 => CompactPreviewOrder::PreviewOrder,
+        _ => CompactPreviewOrder::StackSize,
+    };
+    config.preview.default_max_row_size = host
+        .setting_f64("preview.default_max_row_size")
+        .map(|value| value as i32)
+        .unwrap_or(config.preview.default_max_row_size);
+    config.preview.theme = match choice("preview.theme", 0) {
+        1 => Theme::Vanilla,
+        _ => Theme::ShulkerBoxTooltip,
+    };
+    config.preview.theme_bundle = match choice("preview.theme_bundle", 0) {
+        1 => BundleTheme::VanillaPlus,
+        2 => BundleTheme::ShulkerBoxTooltip,
+        _ => BundleTheme::Vanilla,
+    };
+    config.preview.short_item_counts =
+        toggle("preview.short_item_counts", config.preview.short_item_counts);
+    config.tooltip.show_key_hints =
+        toggle("tooltip.show_key_hints", config.tooltip.show_key_hints);
+    config.tooltip.tooltip_type = match choice("tooltip.type", 1) {
+        0 => TooltipType::Vanilla,
+        2 => TooltipType::None,
+        _ => TooltipType::Mod,
+    };
+    config.tooltip.loot_table_info_type = match choice("tooltip.loot_table_info_type", 0) {
+        1 => LootTableInfoType::Simple,
+        2 => LootTableInfoType::Advanced,
+        _ => LootTableInfoType::Hide,
+    };
+    config.colors.colored_preview = toggle("colors.colored_preview", config.colors.colored_preview);
+    config.controls.preview_key = key_of("controls.preview_key", 0);
+    config.controls.full_preview_key = key_of("controls.full_preview_key", 1);
+    config.controls.lock_tooltip_key = key_of("controls.lock_tooltip_key", 2);
+
+    // The original's `GreaterThanZero` guard on the row size.
+    if config.preview.default_max_row_size < 1 {
+        config.preview.default_max_row_size = 1;
+    }
+    config
+}
+
+fn label(key: &str) -> String {
+    format!("shulkerboxtooltip.config.option.{key}")
+}
+
+fn described(mut setting: SettingSpec, key: &str) -> SettingSpec {
+    setting.tooltip = Some(format!("{}.tooltip", label(key)));
+    setting
+}
+
+// --- reading the container --------------------------------------------------
+
+/// The item id and count of a stack in NBT form, without rebuilding it.
+fn id_and_count(item: &Compound) -> Option<(String, i32)> {
+    let id = match nbt_get(item, "id") {
+        Some(mod_api::Tag::String(id)) => id.to_string_lossy(),
+        _ => return None,
+    };
+    let count = match nbt_get(item, "count") {
+        Some(mod_api::Tag::Int(count)) => *count,
+        Some(mod_api::Tag::Byte(count)) => i32::from(*count),
+        _ => 1,
+    };
+    Some((id, count))
+}
+
+/// The stack's component data as a comparison key: the original's `ItemKey`
+/// holds the component map, which the NBT form carries beside `id` and
+/// `count`, so `count` is left out (two counts of one stack are one entry).
+fn components_key(item: &Compound) -> String {
+    let mut parts = Vec::new();
+    for (key, value) in item {
+        let key = key.to_string_lossy();
+        if key == "count" || key == "id" {
+            continue;
+        }
+        parts.push(format!("{key}={value:?}"));
+    }
+    parts.join("\u{1f}")
+}
+
+fn slot_from_nbt(host: &dyn ClientHost, item: &Compound) -> Option<Slot> {
+    let (id, count) = id_and_count(item)?;
+    let stack = ItemStack::from_nbt(host, item)?;
+    Some(Slot {
+        components: components_key(item),
+        id,
+        count,
+        stack,
+    })
+}
+
+
+/// One entry of an NBT compound, by name.
+fn nbt_get<'a>(map: &'a Compound, key: &str) -> Option<&'a mod_api::Tag> {
+    for (name, value) in map {
+        if name.to_string_lossy() == key {
+            return Some(value);
+        }
+    }
+    None
+}
+
+/// The compounds of the list `key` holds.
+fn stack_list<'a>(map: &'a Compound, key: &str) -> Option<Vec<&'a Compound>> {
+    let mod_api::Tag::List(list) = nbt_get(map, key)? else {
+        return None;
+    };
+    Some(
+        list.iter()
+            .filter_map(|entry| match entry {
+                mod_api::Tag::Compound(item) => Some(item),
+                _ => None,
+            })
+            .collect(),
+    )
+}
+
+/// `BlockEntityPreviewProvider.getInventory` for the item's own component: the
+/// slots, empty ones included, padded to the provider's size.
+fn container_slots(host: &dyn ClientHost, stack: &ItemStack, size: usize) -> Option<Vec<Option<Slot>>> {
+    let components = stack.components()?;
+    let patch = components.as_nbt();
+    let mut slots: Vec<Option<Slot>> = (0..size).map(|_| None).collect();
+
+    // `minecraft:container` is a list of `{slot, item}`, possibly wrapped in an
+    // `items` compound by a serializer.
+    let entries = stack_list(patch, "minecraft:container").or_else(|| {
+        let mod_api::Tag::Compound(wrapper) = nbt_get(patch, "minecraft:container")? else {
+            return None;
+        };
+        stack_list(wrapper, "items")
+    })?;
+
+    for entry in entries {
+        let index = match nbt_get(entry, "slot") {
+            Some(mod_api::Tag::Int(index)) => *index,
+            Some(mod_api::Tag::Byte(index)) => i32::from(*index),
+            _ => continue,
+        };
+        let Some(mod_api::Tag::Compound(item)) = nbt_get(entry, "item") else {
+            continue;
+        };
+        let Some(slot) = slot_from_nbt(host, item) else {
+            continue;
+        };
+        if let Some(cell) = slots.get_mut(index.max(0) as usize) {
+            *cell = Some(slot);
+        }
+    }
+    Some(slots)
+}
+
+/// `BundlePreviewProvider.getInventory`: the items pushed to the bottom right
+/// of the bundle's 64 slots.
+fn bundle_slots(host: &dyn ClientHost, stack: &ItemStack) -> Option<Vec<Option<Slot>>> {
+    let components = stack.components()?;
+    let entries = stack_list(components.as_nbt(), "minecraft:bundle_contents")?;
+
+    let mut items = Vec::new();
+    for item in entries {
+        if let Some(slot) = slot_from_nbt(host, item) {
+            items.push(slot);
+        }
+    }
+    let active = bundle_active_slots(&items);
+    let start = active.saturating_sub(items.len());
+    let mut slots: Vec<Option<Slot>> = (0..64).map(|_| None).collect();
+    for (offset, slot) in items.into_iter().enumerate() {
+        if let Some(cell) = slots.get_mut(start + offset) {
+            *cell = Some(slot);
+        }
+    }
+    Some(slots)
+}
+
+/// `BundleContents.size()`: the bundle's occupancy, which the original's
+/// layout reads. Horizon answers the entries, not the occupancy, so this is the
+/// item count, capped by the bundle's capacity.
+fn bundle_active_slots(items: &[Slot]) -> usize {
+    let total: i32 = items.iter().map(|slot| slot.count.max(1)).sum();
+    (total.max(items.len() as i32) as usize).min(64)
+}
+
+fn contents(host: &dyn ClientHost, stack: &ItemStack, spec: ProviderSpec) -> Contents {
+    let (slots, has_container_component) = match spec.kind {
+        Kind::Bundle => (bundle_slots(host, stack), stack.components().is_some()),
+        _ => {
+            let has = stack
+                .components()
+                .is_some_and(|components| nbt_get(components.as_nbt(), "minecraft:container").is_some());
+            (
+                container_slots(host, stack, spec.inv_size.max(1) as usize),
+                has,
+            )
+        }
+    };
+    let slots = slots.unwrap_or_default();
+    let non_empty = slots.iter().filter(|slot| slot.is_some()).count();
+    let has_loot_table = stack
+        .components()
+        .is_some_and(|components| nbt_get(components.as_nbt(), "minecraft:container_loot").is_some());
+    Contents {
+        slots,
+        non_empty,
+        has_container_component,
+        has_loot_table,
+    }
+}
+
+// --- state ------------------------------------------------------------------
+
+impl Mod {
+    /// The preview requested right now, as the original's key state decides it.
+    fn preview_type(host: &dyn ClientHost, config: &Config, spec: ProviderSpec) -> PreviewType {
+        let requested = config.preview.always_on || host.is_key_down(&config.controls.preview_key);
+        let full = host.is_key_down(&config.controls.full_preview_key);
+        logic::current_preview_type(config, requested, full, spec.has_full_preview())
+    }
+
+    /// `PreviewProvider.shouldDisplay`, for this provider.
+    fn should_display(config: &Config, spec: ProviderSpec, contents: &Contents) -> bool {
+        if spec.kind == Kind::Bundle {
+            return config.preview.theme_bundle != BundleTheme::Vanilla && contents.non_empty > 0;
+        }
+        if spec.can_use_loot_tables && contents.has_loot_table {
+            return false;
+        }
+        contents.non_empty > 0
+    }
+
+    /// The key names the original shows, in the client's language.
+    fn key_name(host: &dyn ClientHost, key: &str) -> String {
+        host.translate(key).unwrap_or_else(|| key.to_owned())
+    }
+
+    fn segments_line(segments: Vec<logic::HintSegment>) -> Text {
+        let mut text = Text::literal("");
+        for segment in segments {
+            let colour = if segment.gold { "gold" } else { "white" };
+            let mut style = TextStyle::default();
+            style.color = Some(colour.to_owned());
+            text = text.append(Text::literal(segment.text).with_style(style));
+        }
+        text
+    }
+
+    /// `ShulkerBoxTooltipClient.getTooltipHints`, as tooltip lines.
+    fn hint_lines(host: &dyn ClientHost, config: &Config, spec: ProviderSpec) -> Vec<Text> {
+        let requested = config.preview.always_on || host.is_key_down(&config.controls.preview_key);
+        let full = host.is_key_down(&config.controls.full_preview_key);
+        let lang = |key: &str| host.translate(key).unwrap_or_else(|| key.to_owned());
+        let preview_key = Self::key_name(host, &config.controls.preview_key);
+        let full_key = Self::key_name(host, &config.controls.full_preview_key);
+        let lock_key = Self::key_name(host, &config.controls.lock_tooltip_key);
+
+        let mut lines = Vec::new();
+        if let Some(segments) = logic::preview_key_hint(
+            config,
+            requested,
+            full,
+            spec.has_full_preview(),
+            &preview_key,
+            &full_key,
+            &lang(match spec.kind {
+                Kind::Bundle => "shulkerboxtooltip.hint.sorted",
+                _ => "shulkerboxtooltip.hint.compact",
+            }),
+            &lang("shulkerboxtooltip.hint.full"),
+        ) {
+            lines.push(Self::segments_line(segments));
+        }
+        if let Some(segments) = logic::lock_key_hint(
+            requested,
+            host.is_key_down(&config.controls.lock_tooltip_key),
+            // The original only hints the lock key while a container screen can
+            // capture it; Horizon's tooltips are the same kind of screen.
+            true,
+            &lock_key,
+            &lang("shulkerboxtooltip.hint.lock"),
+        ) {
+            lines.push(Self::segments_line(segments));
+        }
+        lines
+    }
+
+    /// The window's fill: the item's colour key, or white when colours are off.
+    fn window_color(host: &dyn ClientHost, config: &Config, item: &str) -> u32 {
+        if !config.colors.colored_preview {
+            return 0xFFFF_FFFF;
+        }
+        let key = logic::window_color_key(item);
+        let rgb = host
+            .setting_color(&key.setting_key())
+            .unwrap_or(key.default_rgb() as u32);
+        0xFF00_0000 | (rgb & 0x00FF_FFFF)
+    }
+}
+
+#[mod_api::horizon_mod]
+impl Hooks for Mod {
+    fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
+        for setting in config::SETTINGS {
+            let spec = match &setting.kind {
+                config::SettingKind::Bool => {
+                    SettingSpec::toggle(setting.id, setting.label_key, true)
+                }
+                config::SettingKind::Range { min, max } => SettingSpec::range(
+                    setting.id,
+                    setting.label_key,
+                    *min,
+                    *max,
+                    1.0,
+                    *max,
+                ),
+                config::SettingKind::Choice(options) => {
+                    let default = if setting.id == "preview.compact_preview_nbt_behavior" {
+                        2
+                    } else if setting.id == "tooltip.type" {
+                        1
+                    } else if setting.id.starts_with("controls.") {
+                        config::default_key_index(setting.id)
+                    } else {
+                        0
+                    };
+                    SettingSpec::choice(
+                        setting.id,
+                        setting.label_key,
+                        options.iter().map(|(_, lang)| *lang).collect::<Vec<_>>(),
+                        default,
+                    )
+                }
+                config::SettingKind::Color => continue,
+            };
+            let _ = r.register_setting(described(spec, setting.id));
+        }
+
+        // The original's per-colour registry, one row each: the label is the
+        // block's or the item's own name, so the game already translates it.
+        let mut keys: Vec<logic::WindowColorKey> = vec![logic::WindowColorKey::ShulkerBox];
+        for index in 0..16 {
+            keys.push(logic::WindowColorKey::ShulkerDye(index));
+        }
+        keys.push(logic::WindowColorKey::Bundle);
+        for index in 0..16 {
+            keys.push(logic::WindowColorKey::BundleDye(index));
+        }
+        keys.push(logic::WindowColorKey::Generic);
+        for key in keys {
+            let setting = SettingSpec::color(
+                key.setting_key(),
+                key.label_key(),
+                key.default_rgb() as u32,
+            )
+            .tooltip("shulkerboxtooltip.config.option.colors.color.tooltip");
+            let _ = r.register_setting(setting);
+        }
+
+        for item in logic::SHULKER_BOXES
+            .iter()
+            .chain(logic::BUNDLES.iter())
+            .chain(INVENTORY_ITEMS.iter())
+        {
+            let key = r.item_key(item);
+            r.item_part(key, ContainerPart { item });
+        }
+    }
+}
+
+/// Every `InventoryAwarePreviewProvider` item of the original's registry.
+const INVENTORY_ITEMS: [&str; 28] = [
     "minecraft:chest",
+    "minecraft:oxidized_copper_chest",
+    "minecraft:weathered_copper_chest",
+    "minecraft:exposed_copper_chest",
+    "minecraft:copper_chest",
     "minecraft:trapped_chest",
     "minecraft:barrel",
     "minecraft:furnace",
@@ -74,410 +489,105 @@ pub const CONTAINER_ITEMS: &[&str] = &[
     "minecraft:dispenser",
     "minecraft:hopper",
     "minecraft:brewing_stand",
-    "minecraft:lectern",
-    "minecraft:decorated_pot",
     "minecraft:chiseled_bookshelf",
+    "minecraft:decorated_pot",
+    "minecraft:acacia_shelf",
+    "minecraft:bamboo_shelf",
+    "minecraft:birch_shelf",
+    "minecraft:cherry_shelf",
+    "minecraft:crimson_shelf",
+    "minecraft:dark_oak_shelf",
+    "minecraft:jungle_shelf",
+    "minecraft:mangrove_shelf",
+    "minecraft:oak_shelf",
+    "minecraft:pale_oak_shelf",
+    "minecraft:spruce_shelf",
+    "minecraft:warped_shelf",
 ];
 
-/// The mod.
-#[derive(Default)]
-pub struct Mod;
+/// The tooltip lines of one container item: the original's own lines, then its
+/// key hints (`ShulkerBoxTooltipClient.modifyStackTooltip`).
+fn add_tooltip_lines(part: &ContainerPart, host: &dyn ClientHost, event: &mut TooltipEvent<'_>) {
+    let config = config(host);
+    let Some(spec) = logic::provider_for(part.item, config.preview.default_max_row_size) else {
+        return;
+    };
+    let contents = contents(host, event.stack, spec);
+    let should_display = Mod::should_display(&config, spec, &contents);
+    let lang = |key: &str| host.translate(key).unwrap_or_else(|| key.to_owned());
 
-/// The part attached to every container item; it knows its own item id.
-struct ContainerPart {
-    item: &'static str,
-}
+    if config.tooltip.tooltip_type == TooltipType::Mod {
+        // `showTooltipHints` decides whether the provider adds its own lines.
+        let lines_enabled = match spec.kind {
+            Kind::ShulkerBox => true,
+            Kind::Generic => contents.has_container_component,
+            Kind::Inventory => should_display,
+            Kind::Bundle => false,
+        };
+        if lines_enabled {
+            if spec.can_use_loot_tables && contents.has_loot_table {
+                match config.tooltip.loot_table_info_type {
+                    // `ShulkerBoxPreviewProvider` restores vanilla's question marks.
+                    LootTableInfoType::Hide if spec.kind == Kind::ShulkerBox => {
+                        event
+                            .lines
+                            .push((Text::literal("???????").with_style(gray()), GRAY));
+                    }
+                    LootTableInfoType::Hide => {}
+                    LootTableInfoType::Simple => event.lines.push((
+                        Text::translate("shulkerboxtooltip.hint.loot_table", Vec::new())
+                            .with_style(gray()),
+                        GRAY,
+                    )),
+                    LootTableInfoType::Advanced => {
+                        event.lines.push((
+                            Text::translate("shulkerboxtooltip.hint.loot_table.advanced", Vec::new())
+                                .append(Text::literal(": ")),
+                            OWN_COLOR,
+                        ));
+                        let loot = loot_table_id(event.stack).unwrap_or_default();
+                        event
+                            .lines
+                            .push((Text::literal(format!(" {loot}")).with_style(gray()), GRAY));
+                    }
+                }
+            } else {
+                let full = Mod::preview_type(host, &config, spec) == PreviewType::Full;
+                if !full {
+                    let (key, count) = logic::container_line_key(contents.non_empty);
+                    let text = match count {
+                        Some(count) => Text::translate(key, vec![Text::literal(count.to_string())]),
+                        None => Text::translate(key, Vec::new()),
+                    };
+                    event.lines.push((text.with_style(gray()), GRAY));
+                }
+            }
+        }
+    }
 
-/// One slot of a container, as the preview draws it.
-struct SlotItem {
-    id: String,
-    stack: ItemStack,
-}
-
-// --- settings ---------------------------------------------------------------
-
-fn toggle(read: &dyn Fn(&str) -> Option<String>, key: &str, default: bool) -> bool {
-    match read(key).as_deref() {
-        Some("true") => true,
-        Some("false") => false,
-        _ => default,
+    let _ = &lang;
+    if config.tooltip.show_key_hints && config.preview.enable && should_display {
+        for line in Mod::hint_lines(host, &config, spec) {
+            event.lines.push((line, OWN_COLOR));
+        }
     }
 }
 
-fn choice(read: &dyn Fn(&str) -> Option<String>, key: &str, default: usize) -> usize {
-    read(key)
-        .and_then(|value| value.parse::<usize>().ok())
-        .unwrap_or(default)
+fn gray() -> TextStyle {
+    let mut style = TextStyle::default();
+    style.color = Some("gray".to_owned());
+    style
 }
 
-fn number(read: &dyn Fn(&str) -> Option<String>, key: &str, default: f64) -> f64 {
-    read(key)
-        .and_then(|value| value.parse::<f64>().ok())
-        .unwrap_or(default)
-}
-
-fn described(mut setting: SettingSpec, key: &str) -> SettingSpec {
-    setting.tooltip = Some(format!("shulkerboxtooltip.config.option.{key}.tooltip"));
-    setting
-}
-
-fn label(key: &str) -> String {
-    format!("shulkerboxtooltip.config.option.{key}")
-}
-
-fn toggle_setting(key: &str, default: bool) -> SettingSpec {
-    described(SettingSpec::toggle(key, label(key), default), key)
-}
-
-fn choice_setting<S: Into<String>>(
-    key: &str,
-    options: impl IntoIterator<Item = S>,
-    default: usize,
-) -> SettingSpec {
-    described(SettingSpec::choice(key, label(key), options, default), key)
-}
-
-fn range_setting(key: &str, min: f64, max: f64, default: f64) -> SettingSpec {
-    described(
-        SettingSpec::range(key, label(key), min, max, 1.0, default),
-        key,
-    )
-}
-
-// --- the container ----------------------------------------------------------
-
-/// The item id and count of one stack, from its NBT form.
-fn id_and_count(item: &Compound) -> Option<(String, i32)> {
-    let tag = Tag::Compound(item.clone());
-    let Tag::String(id) = tag.get("id")? else {
+/// `container_loot`'s table id, for the advanced loot line.
+fn loot_table_id(stack: &ItemStack) -> Option<String> {
+    let components = stack.components()?;
+    let mod_api::Tag::Compound(loot) = nbt_get(components.as_nbt(), "minecraft:container_loot")? else {
         return None;
     };
-    let count = match tag.get("count") {
-        Some(Tag::Int(count)) => *count,
-        Some(Tag::Byte(count)) => i32::from(*count),
-        _ => 1,
-    };
-    Some((id.to_string_lossy(), count))
-}
-
-/// The filled slots of `stack`, in slot order: `minecraft:container` for
-/// container items, `minecraft:bundle_contents` for bundles.
-fn slots(host: &dyn ClientHost, stack: &ItemStack) -> Vec<Option<SlotItem>> {
-    let Some(components) = stack.components() else {
-        return Vec::new();
-    };
-    let patch = Tag::Compound(components.as_nbt().clone());
-
-    if let Some(Tag::List(items)) = patch.get("minecraft:container") {
-        let mut slots: Vec<Option<SlotItem>> = (0..64).map(|_| None).collect();
-        for entry in items {
-            let Tag::Compound(entry_map) = entry else {
-                continue;
-            };
-            let entry = Tag::Compound(entry_map.clone());
-            let index = match entry.get("slot") {
-                Some(Tag::Int(index)) => *index,
-                Some(Tag::Byte(index)) => i32::from(*index),
-                _ => continue,
-            };
-            let Some(Tag::Compound(item)) = entry.get("item") else {
-                continue;
-            };
-            let Some((id, _)) = id_and_count(item) else {
-                continue;
-            };
-            let Some(stack) = ItemStack::from_nbt(host, item) else {
-                continue;
-            };
-            if let Some(slot) = slots.get_mut(index as usize) {
-                *slot = Some(SlotItem { id, stack });
-            }
-        }
-        return slots;
-    }
-
-    if let Some(Tag::List(items)) = patch.get("minecraft:bundle_contents") {
-        let mut slots = Vec::new();
-        for entry in items {
-            let Tag::Compound(item) = entry else {
-                continue;
-            };
-            let Some((id, _)) = id_and_count(item) else {
-                continue;
-            };
-            let Some(stack) = ItemStack::from_nbt(host, item) else {
-                continue;
-            };
-            slots.push(Some(SlotItem { id, stack }));
-        }
-        return slots;
-    }
-
-    Vec::new()
-}
-
-fn described_slots(slots: &[Option<SlotItem>]) -> Vec<Stack> {
-    slots
-        .iter()
-        .map(|slot| match slot {
-            Some(item) => Stack::new(&item.id, "", item.stack.count() as i32),
-            None => Stack::empty(),
-        })
-        .collect()
-}
-
-// --- state ------------------------------------------------------------------
-
-impl Mod {
-    /// The settings of this session, as `register` declared them.
-    fn config(host: &dyn ClientHost) -> Config {
-        let mut config = Config::default();
-        let read = |key: &str| host.setting(MOD_ID, key);
-
-        config.preview.enable = toggle(&read, "preview.enable", config.preview.enable);
-        config.preview.swap_modes = toggle(&read, "preview.swap_modes", config.preview.swap_modes);
-        config.preview.always_on = toggle(&read, "preview.always_on", config.preview.always_on);
-        config.preview.compact_preview_component_behavior =
-            match choice(&read, "preview.compact_preview_nbt_behavior", 2) {
-                0 => ItemStackMergingStrategy::Ignore,
-                1 => ItemStackMergingStrategy::FirstItem,
-                _ => ItemStackMergingStrategy::Separate,
-            };
-        config.preview.compact_preview_order =
-            match choice(&read, "preview.compact_preview_order", 0) {
-                1 => CompactPreviewOrder::PreviewOrder,
-                _ => CompactPreviewOrder::StackSize,
-            };
-        config.preview.default_max_row_size =
-            number(&read, "preview.default_max_row_size", 9.0) as i32;
-        config.preview.theme = match choice(&read, "preview.theme", 0) {
-            1 => Theme::Vanilla,
-            _ => Theme::ShulkerBoxTooltip,
-        };
-        config.preview.theme_bundle = match choice(&read, "preview.theme_bundle", 0) {
-            1 => BundleTheme::VanillaPlus,
-            2 => BundleTheme::ShulkerBoxTooltip,
-            _ => BundleTheme::Vanilla,
-        };
-        config.preview.position = match choice(&read, "preview.position", 0) {
-            1 => PreviewPosition::Outside,
-            2 => PreviewPosition::OutsideTop,
-            3 => PreviewPosition::OutsideBottom,
-            _ => PreviewPosition::Inside,
-        };
-        config.preview.short_item_counts =
-            toggle(&read, "preview.short_item_counts", config.preview.short_item_counts);
-        config.preview.generic_container_preview = toggle(
-            &read,
-            "preview.generic_container_preview",
-            config.preview.generic_container_preview,
-        );
-        config.tooltip.show_key_hints =
-            toggle(&read, "tooltip.show_key_hints", config.tooltip.show_key_hints);
-        config.tooltip.tooltip_type = match choice(&read, "tooltip.type", 1) {
-            0 => TooltipType::Vanilla,
-            2 => TooltipType::None,
-            _ => TooltipType::Mod,
-        };
-        config.tooltip.loot_table_info_type =
-            match choice(&read, "tooltip.loot_table_info_type", 0) {
-                1 => config::LootTableInfoType::Simple,
-                2 => config::LootTableInfoType::Advanced,
-                _ => config::LootTableInfoType::Hide,
-            };
-        config.tooltip.hide_shulker_box_lore = toggle(&read, "hide_shulker_box_lore", false);
-        config.colors.colored_preview =
-            toggle(&read, "colors.colored_preview", config.colors.colored_preview);
-        config
-    }
-
-    fn preview_type(host: &dyn ClientHost, config: &Config, kind: PreviewKind) -> PreviewType {
-        let requested = config.preview.always_on || host.is_key_down(PREVIEW_KEY);
-        let full = host.is_key_down(FULL_PREVIEW_KEY);
-        logic::current_preview_type(config, requested, full, kind.has_full_preview())
-    }
-
-    /// `ShulkerBoxTooltipClient.getTooltip`'s key hints, as tooltip lines.
-    fn hint_lines(host: &dyn ClientHost, config: &Config, kind: PreviewKind) -> Vec<Text> {
-        let requested = config.preview.always_on || host.is_key_down(PREVIEW_KEY);
-        let full = host.is_key_down(FULL_PREVIEW_KEY);
-        let lang = |key: &str| host.translate(key).unwrap_or_else(|| key.to_owned());
-        let mut lines = Vec::new();
-
-        if let Some(segments) = logic::preview_key_hint(
-            config,
-            requested,
-            full,
-            kind.has_full_preview(),
-            "Shift",
-            "Alt",
-            &lang("shulkerboxtooltip.hint.compact"),
-            &lang("shulkerboxtooltip.hint.full"),
-        ) {
-            lines.push(segments_to_text(segments));
-        }
-        if let Some(segments) = logic::lock_key_hint(
-            requested,
-            host.is_key_down(LOCK_KEY),
-            true,
-            "Ctrl",
-            &lang("shulkerboxtooltip.hint.lock"),
-        ) {
-            lines.push(segments_to_text(segments));
-        }
-        lines
-    }
-}
-
-/// The original's gold keys and white text, as one styled line.
-fn segments_to_text(segments: Vec<logic::HintSegment>) -> Text {
-    let mut text = Text::literal("");
-    for segment in segments {
-        let colour = if segment.gold { "gold" } else { "white" };
-        let mut style = TextStyle::default();
-        style.color = Some(colour.to_owned());
-        text = text.append(Text::literal(segment.text).with_style(style));
-    }
-    text
-}
-
-// --- the preview ------------------------------------------------------------
-
-fn window_color(id: &str, kind: PreviewKind, config: &Config) -> u32 {
-    if !config.colors.colored_preview {
-        return 0xFFFF_FFFF;
-    }
-    let key = match kind {
-        PreviewKind::Bundle => logic::bundle_window_color_key(id),
-        _ => logic::shulker_window_color_key(id),
-    };
-    0xFF00_0000 | logic::default_color_rgb(&key) as u32
-}
-
-fn count_label(short: bool, count: i32) -> Option<String> {
-    if count == 1 {
-        None
-    } else if short {
-        Some(logic::abbreviate_integer(count))
-    } else {
-        Some(count.to_string())
-    }
-}
-
-#[mod_api::horizon_mod]
-impl Hooks for Mod {
-    fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
-        let _ = r.register_setting(toggle_setting("preview.enable", true));
-        let _ = r.register_setting(toggle_setting("preview.swap_modes", false));
-        let _ = r.register_setting(toggle_setting("preview.always_on", false));
-        let _ = r.register_setting(choice_setting(
-            "preview.compact_preview_nbt_behavior",
-            [
-                "shulkerboxtooltip.config.item_stack_merging_strategy.ignore",
-                "shulkerboxtooltip.config.item_stack_merging_strategy.first_item",
-                "shulkerboxtooltip.config.item_stack_merging_strategy.separate",
-            ],
-            2,
-        ));
-        let _ = r.register_setting(choice_setting(
-            "preview.compact_preview_order",
-            [
-                "shulkerboxtooltip.config.compact_preview_order.stack_size",
-                "shulkerboxtooltip.config.compact_preview_order.preview_order",
-            ],
-            0,
-        ));
-        let _ = r.register_setting(range_setting("preview.default_max_row_size", 1.0, 9.0, 9.0));
-        let _ = r.register_setting(choice_setting(
-            "preview.theme",
-            [
-                config::theme_lang_key(Theme::ShulkerBoxTooltip),
-                config::theme_lang_key(Theme::Vanilla),
-            ],
-            0,
-        ));
-        let _ = r.register_setting(choice_setting(
-            "preview.theme_bundle",
-            [
-                BundleTheme::Vanilla.lang_key(),
-                BundleTheme::VanillaPlus.lang_key(),
-                BundleTheme::ShulkerBoxTooltip.lang_key(),
-            ],
-            0,
-        ));
-        let _ = r.register_setting(choice_setting(
-            "preview.position",
-            [
-                PreviewPosition::Inside.lang_key(),
-                PreviewPosition::Outside.lang_key(),
-                PreviewPosition::OutsideTop.lang_key(),
-                PreviewPosition::OutsideBottom.lang_key(),
-            ],
-            0,
-        ));
-        let _ = r.register_setting(toggle_setting("preview.short_item_counts", true));
-        let _ = r.register_setting(toggle_setting("preview.generic_container_preview", true));
-        let _ = r.register_setting(toggle_setting("tooltip.show_key_hints", true));
-        let _ = r.register_setting(choice_setting(
-            "tooltip.type",
-            [
-                TooltipType::Vanilla.lang_key(),
-                TooltipType::Mod.lang_key(),
-                TooltipType::None.lang_key(),
-            ],
-            1,
-        ));
-        let _ = r.register_setting(choice_setting(
-            "tooltip.loot_table_info_type",
-            [
-                config::LootTableInfoType::Hide.lang_key(),
-                config::LootTableInfoType::Simple.lang_key(),
-                config::LootTableInfoType::Advanced.lang_key(),
-            ],
-            0,
-        ));
-        let _ = r.register_setting(toggle_setting("hide_shulker_box_lore", false));
-        let _ = r.register_setting(toggle_setting("colors.colored_preview", true));
-
-        for item in CONTAINER_ITEMS {
-            let key = r.item_key(item);
-            r.item_part(key, ContainerPart { item });
-        }
-    }
-
-    /// The original's own tooltip line, then its key hints.
-    fn item_tooltip(&self, host: &dyn ClientHost, event: &mut ItemTooltipEvent<'_>) {
-        let config = Self::config(host);
-        if !config.preview.enable || config.tooltip.tooltip_type == TooltipType::None {
-            return;
-        }
-        let slots = slots(host, event.stack);
-        if slots.is_empty() {
-            return;
-        }
-        let inventory = described_slots(&slots);
-        let kind = if inventory.iter().any(|stack| stack.item.contains("bundle")) {
-            Some(PreviewKind::Bundle)
-        } else if slots.iter().any(Option::is_some) {
-            Some(PreviewKind::ShulkerBox)
-        } else {
-            None
-        };
-
-        if config.tooltip.tooltip_type == TooltipType::Mod {
-            let count = inventory.iter().filter(|stack| !stack.is_empty()).count();
-            let lang = |key: &str| host.translate(key).unwrap_or_else(|| key.to_owned());
-            event
-                .lines
-                .push((Text::literal(logic::container_line(count, &lang)), GRAY));
-        }
-        if config.tooltip.show_key_hints
-            && let Some(kind) = kind
-        {
-            for line in Self::hint_lines(host, &config, kind) {
-                event.lines.push((line, u32::MAX));
-            }
-        }
+    match nbt_get(loot, "loot_table").or_else(|| nbt_get(loot, "lootTable")) {
+        Some(mod_api::Tag::String(id)) => Some(id.to_string_lossy()),
+        _ => None,
     }
 }
 
@@ -486,51 +596,15 @@ impl ItemPart for ContainerPart {
         &[]
     }
 
-    /// The preview window's size, or `None` while no preview is shown.
+    /// The preview window's size, or `None` while no preview is shown
+    /// (`PreviewClientTooltipComponent.getWidth`/`getHeight`).
     fn tooltip_component(
         &self,
         host: &dyn ClientHost,
         event: &mut TooltipComponentEvent<'_>,
     ) -> Option<[f32; 2]> {
-        let config = Mod::config(host);
-        if !config.preview.enable {
-            return None;
-        }
-        let kind = logic::preview_kind(self.item)?;
-        if kind == PreviewKind::Bundle && config.preview.theme_bundle == BundleTheme::Vanilla {
-            return None;
-        }
-        let preview_type = Mod::preview_type(host, &config, kind);
-        if preview_type == PreviewType::NoPreview {
-            return None;
-        }
-        let slots = slots(host, event.stack);
-        if slots.is_empty() {
-            return None;
-        }
-        let inventory = described_slots(&slots);
-        let (row, compact_row) = logic::resolve_row_sizes(
-            kind.max_row(),
-            0,
-            config.preview.default_max_row_size,
-        );
-        let count = if preview_type == PreviewType::Full {
-            inventory.len() as i32
-        } else {
-            logic::merge_inventory(
-                &inventory,
-                inventory.len().max(1),
-                config.preview.compact_preview_component_behavior,
-                config.preview.compact_preview_order,
-            )
-            .len() as i32
-        };
-        let (width, height) = match config.preview.theme {
-            Theme::ShulkerBoxTooltip => logic::mod_window_size(row, count),
-            Theme::Vanilla => logic::vanilla_window_size(compact_row, count),
-        };
-        let (width, height) = logic::inside_size((width, height), config.preview.position);
-        Some([width as f32, height as f32])
+        let preview = Mod::preview(host, event.stack, self.item)?;
+        Some(logic::tooltip_component_size(preview.layout.size))
     }
 
     /// The preview window, drawn where the tooltip put it.
@@ -539,76 +613,153 @@ impl ItemPart for ContainerPart {
         host: &dyn ClientHost,
         event: &mut TooltipComponentDrawEvent<'_>,
     ) {
-        let config = Mod::config(host);
-        let Some(kind) = logic::preview_kind(self.item) else {
+        let Some(preview) = Mod::preview(host, event.stack, self.item) else {
             return;
         };
-        let slots = slots(host, event.stack);
-        if slots.is_empty() {
-            return;
-        }
-        let inventory = described_slots(&slots);
-        let (row, compact_row) = logic::resolve_row_sizes(
-            kind.max_row(),
-            0,
-            config.preview.default_max_row_size,
-        );
-        let preview_type = Mod::preview_type(host, &config, kind);
+        let config = config(host);
+        let logic::Layout {
+            theme,
+            row,
+            inv_size,
+            size,
+        } = preview.layout;
+        let Preview { contents, merged, .. } = &preview;
         let [x, y] = event.origin;
-        let [width, height] = event.size;
+        let short = config.short_item_counts();
 
-        if config.preview.theme == Theme::ShulkerBoxTooltip {
-            event.draw.gui_nine_slice(
-                "shulkerboxtooltip:shulker_box_tooltip",
-                [x, y, width, height],
-                window_color(self.item, kind, &config),
-            );
-        }
-
-        let short = config.preview.short_item_counts;
-        match config.preview.theme {
+        match theme {
             Theme::ShulkerBoxTooltip => {
-                if preview_type == PreviewType::Full {
-                    for (slot, item) in slots.iter().enumerate() {
-                        let Some(item) = item else { continue };
-                        let sx = x + 8.0 + (slot as i32 % row) as f32 * 18.0;
-                        let sy = y + 8.0 + (slot as i32 / row) as f32 * 18.0;
-                        event.draw.gui_draw_item_with(&item.stack, [sx, sy], None);
+                let (width, height) = size;
+                event.draw.gui_nine_slice(
+                    WINDOW_TEXTURE,
+                    [x, y, width as f32, height as f32],
+                    Mod::window_color(host, &config, self.item),
+                );
+                let columns = row.max(1).min(inv_size.max(1));
+                if preview.preview_type == PreviewType::Full {
+                    for (slot, entry) in contents.slots.iter().enumerate() {
+                        let Some(entry) = entry else { continue };
+                        let sx = x + 8.0 + (slot as i32 % columns) as f32 * 18.0;
+                        let sy = y + 8.0 + (slot as i32 / columns) as f32 * 18.0;
+                        event.draw.gui_draw_item_with(&entry.stack, [sx, sy], None);
                     }
                 } else {
-                    let merged = logic::merge_inventory(
-                        &inventory,
-                        row as usize,
-                        config.preview.compact_preview_component_behavior,
-                        config.preview.compact_preview_order,
-                    );
-                    for (index, merged) in merged.iter().enumerate() {
-                        let slot = merged.first_slot();
-                        let Some(Some(item)) = slots.get(slot as usize) else {
+                    for (index, entry) in merged.iter().enumerate() {
+                        let slot = entry.first_slot();
+                        let Some(Some(item)) = contents.slots.get(slot.max(0) as usize) else {
                             continue;
                         };
-                        let sx = x + 8.0 + (index as i32 % row) as f32 * 18.0;
-                        let sy = y + 8.0 + (index as i32 / row) as f32 * 18.0;
+                        let sx = x + 8.0 + (index as i32 % columns) as f32 * 18.0;
+                        let sy = y + 8.0 + (index as i32 / columns) as f32 * 18.0;
                         event.draw.gui_draw_item_with(
                             &item.stack,
                             [sx, sy],
-                            count_label(short, merged.get().count).as_deref(),
+                            logic::count_label(short, entry.get().count).as_deref(),
                         );
                     }
                 }
             }
             Theme::Vanilla => {
-                for (slot, item) in slots.iter().enumerate() {
-                    let Some(item) = item else { continue };
-                    let sx = x + (slot as i32 % compact_row) as f32 * 24.0;
-                    let sy = y + (slot as i32 / compact_row) as f32 * 24.0;
-                    event.draw.gui_draw_item_with(
-                        &item.stack,
-                        [sx + 4.0, sy + 4.0],
-                        count_label(short, item.stack.count() as i32).as_deref(),
-                    );
+                let columns = row.max(1).min(inv_size.max(1));
+                // The original's vanilla theme draws the slot background under
+                // every shown slot, then the items inset by 4
+                // (`VanillaPreviewRenderer`).
+                let shown = match preview.preview_type {
+                    PreviewType::Full => inv_size,
+                    _ => merged.len() as i32,
+                };
+                for slot in 0..shown {
+                    let sx = x + (slot % columns) as f32 * 24.0;
+                    let sy = y + (slot / columns) as f32 * 24.0;
+                    if event.draw.tiled_sprite(
+                        VANILLA_SLOT_SPRITE,
+                        [sx, sy, 24.0, 24.0],
+                        24.0,
+                        0xFFFF_FFFF,
+                    ) {
+                        continue;
+                    }
+                    // No slot texture: the same effect with a flat fill.
+                    event.draw.fill([sx, sy, 24.0, 24.0], VANILLA_SLOT_FALLBACK);
+                }
+                match preview.preview_type {
+                    PreviewType::Full => {
+                        for (slot, entry) in contents.slots.iter().enumerate() {
+                            let Some(entry) = entry else { continue };
+                            let sx = x + (slot as i32 % columns) as f32 * 24.0 + 4.0;
+                            let sy = y + (slot as i32 / columns) as f32 * 24.0 + 4.0;
+                            event.draw.gui_draw_item_with(&entry.stack, [sx, sy], None);
+                        }
+                    }
+                    _ => {
+                        for (index, entry) in merged.iter().enumerate() {
+                            let slot = entry.first_slot();
+                            let Some(Some(item)) = contents.slots.get(slot.max(0) as usize) else {
+                                continue;
+                            };
+                            let sx = x + (index as i32 % columns) as f32 * 24.0 + 4.0;
+                            let sy = y + (index as i32 / columns) as f32 * 24.0 + 4.0;
+                            event.draw.gui_draw_item_with(
+                                &item.stack,
+                                [sx, sy],
+                                logic::count_label(short, entry.get().count).as_deref(),
+                            );
+                        }
+                    }
                 }
             }
         }
+    }
+
+    fn tooltip(&self, host: &dyn ClientHost, event: &mut TooltipEvent<'_>) {
+        add_tooltip_lines(self, host, event);
+    }
+}
+
+/// What one hover shows: the window's layout and the stacks to draw in it.
+struct Preview {
+    layout: logic::Layout,
+    contents: Contents,
+    merged: Vec<logic::MergedItemStack>,
+    preview_type: PreviewType,
+}
+
+impl Mod {
+    /// Everything the two component hooks need, or `None` when the original
+    /// shows no preview for this stack.
+    fn preview(host: &dyn ClientHost, stack: &ItemStack, item: &str) -> Option<Preview> {
+        let config = config(host);
+        if !config.preview.enable {
+            return None;
+        }
+        let spec = logic::provider_for(item, config.preview.default_max_row_size)?;
+        let contents = contents(host, stack, spec);
+        if !Mod::should_display(&config, spec, &contents) {
+            return None;
+        }
+        let preview_type = Mod::preview_type(host, &config, spec);
+        if preview_type == PreviewType::NoPreview {
+            return None;
+        }
+        let inventory = contents.inventory();
+        let merged = logic::merge_inventory(
+            &inventory,
+            spec.inv_size.max(1) as usize,
+            config.item_stack_merging_strategy(),
+            config.compact_preview_order(),
+        );
+        let last_non_empty = contents.slots.iter().rposition(Option::is_some);
+        // A vanilla full window only spans its filled slots: with none, the
+        // original never reaches the renderer (`shouldDisplay` is false).
+        if preview_type == PreviewType::Full && last_non_empty.is_none() {
+            return None;
+        }
+        let layout = logic::layout(spec, &config, preview_type, merged.len(), last_non_empty);
+        Some(Preview {
+            layout,
+            contents,
+            merged,
+            preview_type,
+        })
     }
 }

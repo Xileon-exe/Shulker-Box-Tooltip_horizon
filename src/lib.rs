@@ -1,19 +1,17 @@
-//! Shulker Box Tooltip for Horizon: shulker box contents preview on item hover.
+//! Shulker Box Tooltip for Horizon: the contents of a shulker box, a bundle or
+//! another container in the item's tooltip.
 //!
-//! A WebAssembly Horizon mod. `docs/modding/src/start/writing-hooks.md`: one
-//! crate whose root implements `mod_api::Hooks`, marked with
-//! `#[mod_api::horizon_mod]`.
+//! A WebAssembly Horizon mod: one crate whose root implements
+//! `mod_api::Hooks`, marked with `#[mod_api::horizon_mod]`
+//! (`docs/modding/src/start/writing-hooks.md`).
 //!
-//! The port keeps the original's logic in `crate::logic` and its settings in
-//! `crate::config`; both are plain Rust with the original's constants, order and
-//! conversions, and are tested without the SDK
-//! (`cargo test --no-default-features`).
+//! The original's behaviour is kept in `crate::logic` and its settings in
+//! `crate::config`; both are plain Rust with the original's constants, order
+//! and conversions, and are tested without running the game (`cargo test`).
 
 pub mod config;
 pub mod logic;
 
-#[cfg(feature = "horizon")]
 mod glue;
 
-#[cfg(feature = "horizon")]
 pub use glue::Mod;

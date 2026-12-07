@@ -1,16 +1,18 @@
-//! The original's pure logic, ported line for line, with the same constants,
-//! the same comparison order and the same integer/float conversions.
+//! The original's pure logic, ported line for line from
+//! Shulker Box Tooltip 5.4.1's own source (MIT), with the same constants, the
+//! same comparison order and the same integer/float conversions.
 //!
-//! Sources (decompiled from `shulkerboxtooltip-fabric-5.4.1+26.2.jar`):
+//! Sources:
 //! - `impl/util/ShulkerBoxTooltipUtil.java` (`abbreviateInteger`, RGB helpers)
 //! - `impl/util/MergedItemStack.java`, `impl/util/ItemKey.java`
-//! - `api/config/CompactPreviewOrder.java`
-//! - `impl/renderer/ModPreviewRenderer.java`, `impl/renderer/VanillaPreviewRenderer.java`
+//! - `impl/renderer/BasePreviewRenderer.java`, `ModPreviewRenderer.java`,
+//!   `VanillaPreviewRenderer.java`
 //! - `ShulkerBoxTooltipClient.java` (preview type, key hints)
+//! - `impl/provider/*`, `api/provider/BlockEntityPreviewProvider.java`
 //! - `api/color/ColorKey.java` (the default colours)
 
 use crate::config::{
-    CompactPreviewOrder, Config, ItemStackMergingStrategy, PreviewPosition, Theme, TooltipType,
+    BundleTheme, CompactPreviewOrder, Config, ItemStackMergingStrategy, Theme, TooltipType,
 };
 
 /// `PreviewType`: what the current hover shows.
@@ -21,13 +23,13 @@ pub enum PreviewType {
     Full,
 }
 
-/// A stack seen through the port: the three things the original's `ItemKey`
-/// compares (item identity and its component data) plus a count.
+/// A stack seen through the port: what the original's `ItemKey` compares (the
+/// item and its component data) plus a count.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stack {
     /// The item id, e.g. `minecraft:shulker_box`.
     pub item: String,
-    /// The stack's component data, as a stable string. Empty for a plain stack.
+    /// The stack's component patch, rendered for comparison. Empty for none.
     pub components: String,
     pub count: i32,
 }
@@ -61,11 +63,6 @@ impl Stack {
             components: String::new(),
             count: self.count,
         }
-    }
-
-    /// `ItemStack.copy()`.
-    fn copied(&self) -> Self {
-        self.clone()
     }
 }
 
@@ -133,8 +130,8 @@ pub fn rgb_to_components(rgb: i32) -> [f32; 3] {
     [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0]
 }
 
-/// `ShulkerBoxTooltipUtil.componentsToRgb`. The original truncates with a C cast;
-/// `as i32` on a float does the same for these non-negative values.
+/// `ShulkerBoxTooltipUtil.componentsToRgb`. The original truncates with Java's
+/// `(int)` cast; `as i32` does the same for these non-negative values.
 pub fn components_to_rgb(c: [f32; 3]) -> i32 {
     let r = (255.0f32 * c[0]) as i32;
     let g = (255.0f32 * c[1]) as i32;
@@ -142,62 +139,37 @@ pub fn components_to_rgb(c: [f32; 3]) -> i32 {
     (r << 16) | (g << 8) | b
 }
 
-/// `ColorKey.ofDye`: the dye's diffuse colour, each channel clamped to 0.15.
-fn dye_components(rgb: i32) -> [f32; 3] {
-    let r = ((rgb >> 16) & 0xFF) as f32 / 255.0;
-    let g = ((rgb >> 8) & 0xFF) as f32 / 255.0;
-    let b = (rgb & 0xFF) as f32 / 255.0;
-    [r.max(0.15), g.max(0.15), b.max(0.15)]
+/// `ColorKey.ofDye`: the dye's texture diffuse colour, each channel clamped up
+/// to 0.15.
+pub fn dye_color(rgb: i32) -> i32 {
+    let c = [
+        (((rgb >> 16) & 0xFF) as f32 / 255.0).max(0.15),
+        (((rgb >> 8) & 0xFF) as f32 / 255.0).max(0.15),
+        ((rgb & 0xFF) as f32 / 255.0).max(0.15),
+    ];
+    components_to_rgb(c)
 }
 
-/// Vanilla's `DyeColor.getTextureDiffuseColor()` for the 16 colours, in the
-/// original's `ColorCollection` order (white first).
+/// Vanilla's `DyeColor.getTextureDiffuseColor()` for the 16 colours, in
+/// `ColorCollection` order (white first).
 pub const DYE_DIFFUSE_COLORS: [i32; 16] = [
-    16_383_998,  // white
-    16_351_261,  // orange
-    13_061_821,  // magenta
-    3_847_130,   // light blue
-    16_701_501,  // yellow
-    8_439_581,   // lime
-    15_961_002,  // pink
-    4_673_362,   // gray
-    10_329_495,  // light gray
-    1_481_884,   // cyan
-    8_991_416,   // purple
-    3_949_738,   // blue
-    8_606_770,   // brown
-    6_192_150,   // green
-    11_546_150,  // red
-    1_908_001,   // black
+    16_383_998, // white
+    16_351_261, // orange
+    13_061_821, // magenta
+    3_847_130,  // light blue
+    16_701_501, // yellow
+    8_439_581,  // lime
+    15_961_002, // pink
+    4_673_362,  // gray
+    10_329_495, // light gray
+    1_481_884,  // cyan
+    8_991_416,  // purple
+    3_949_738,  // blue
+    8_606_770,  // brown
+    6_192_150,  // green
+    11_546_150, // red
+    1_908_001,  // black
 ];
-
-/// The original's default colour for a colour key, as `ColorKey.rgb()` returns
-/// it (0xRRGGBB).
-pub fn default_color_rgb(key: &str) -> i32 {
-    match key {
-        // `ColorKey.DEFAULT = ofRgb(16777215)`
-        "default" => 16_777_215,
-        // `ColorKey.ENDER_CHEST = ofRgb(740161)`
-        "ender_chest" => 740_161,
-        // `ColorKey.GENERIC_CONTAINER = ofRgb(16777215)`
-        "generic_container" => 16_777_215,
-        // `ColorKey.SHULKER_BOX = ofRgb(9922455)`
-        "shulker_box" => 9_922_455,
-        // `ColorKey.BUNDLE = ofRgb(8669995)`
-        "bundle" => 8_669_995,
-        other => {
-            // `<colour>_shulker_box` and `<colour>_bundle` are `ofDye(...)`.
-            if let Some(name) = other.strip_suffix("_shulker_box").or_else(|| {
-                other.strip_suffix("_bundle")
-            }) {
-                if let Some(index) = dye_index(name) {
-                    return components_to_rgb(dye_components(DYE_DIFFUSE_COLORS[index]));
-                }
-            }
-            16_777_215
-        }
-    }
-}
 
 /// The `ColorCollection` order used for dye names.
 pub const DYE_NAMES: [&str; 16] = [
@@ -223,33 +195,96 @@ pub fn dye_index(name: &str) -> Option<usize> {
     DYE_NAMES.iter().position(|n| *n == name)
 }
 
-/// `ShulkerBoxPreviewProvider.getWindowColorKey`: the dye of the shulker box,
-/// else the plain shulker box colour.
-pub fn shulker_window_color_key(item: &str) -> String {
+/// `ColorKey.SHULKER_BOX` (`ofRgb(0x976797)`).
+pub const SHULKER_BOX_COLOR: i32 = 0x97_67_97;
+/// `ColorKey.BUNDLE` (`ofRgb(0x844b2b)`).
+pub const BUNDLE_COLOR: i32 = 0x84_4B_2B;
+/// `ColorKey.GENERIC_CONTAINER` (`ofRgb(0xffffff)`).
+pub const GENERIC_CONTAINER_COLOR: i32 = 0xFF_FF_FF;
+
+/// The colour a preview window uses for `item`, by the original's colour keys.
+///
+/// A dyed shulker box or bundle uses `ColorKey.ofDye` of its dye; the undyed
+/// ones use their own constant; anything else is the default white.
+pub fn window_color_key(item: &str) -> WindowColorKey {
     if let Some(name) = item.strip_prefix("minecraft:") {
         if let Some(color) = name.strip_suffix("_shulker_box") {
-            if dye_index(color).is_some() {
-                return format!("{color}_shulker_box");
+            if let Some(index) = dye_index(color) {
+                return WindowColorKey::ShulkerDye(index);
             }
         }
-        // `minecraft:shulker_box` (no dye) and everything else.
         if name == "shulker_box" {
-            return "shulker_box".to_owned();
+            return WindowColorKey::ShulkerBox;
+        }
+        if let Some(color) = name.strip_suffix("_bundle") {
+            if let Some(index) = dye_index(color) {
+                return WindowColorKey::BundleDye(index);
+            }
+        }
+        if name == "bundle" {
+            return WindowColorKey::Bundle;
         }
     }
-    "shulker_box".to_owned()
+    WindowColorKey::Generic
 }
 
-/// `BundlePreviewProvider.getWindowColorKey`.
-pub fn bundle_window_color_key(item: &str) -> String {
-    if let Some(name) = item.strip_prefix("minecraft:") {
-        if let Some(color) = name.strip_suffix("_bundle") {
-            if dye_index(color).is_some() {
-                return format!("{color}_bundle");
-            }
+/// The 34 configurable colour keys of the original (`ShulkerBoxTooltip`'s
+/// `registerColors`), in registration order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowColorKey {
+    ShulkerBox,
+    ShulkerDye(usize),
+    Bundle,
+    BundleDye(usize),
+    Generic,
+}
+
+impl WindowColorKey {
+    /// The setting key the original's colour registry entry has.
+    pub fn setting_key(self) -> String {
+        match self {
+            Self::ShulkerBox => "colors.shulker_box".to_owned(),
+            Self::ShulkerDye(index) => format!("colors.{}_shulker_box", DYE_NAMES[index]),
+            Self::Bundle => "colors.bundle".to_owned(),
+            Self::BundleDye(index) => format!("colors.{}_bundle", DYE_NAMES[index]),
+            Self::Generic => "colors.generic_container".to_owned(),
         }
     }
-    "bundle".to_owned()
+
+    /// The label key: the block's or the item's own name, as the original's
+    /// colour registry uses for its entries.
+    pub fn label_key(self) -> String {
+        match self {
+            Self::ShulkerBox => "block.minecraft.shulker_box".to_owned(),
+            Self::ShulkerDye(index) => format!("block.minecraft.{}_shulker_box", DYE_NAMES[index]),
+            Self::Bundle => "item.minecraft.bundle".to_owned(),
+            Self::BundleDye(index) => format!("item.minecraft.{}_bundle", DYE_NAMES[index]),
+            Self::Generic => "shulkerboxtooltip.config.color.generic_container".to_owned(),
+        }
+    }
+
+    /// `ColorKey.defaultRgb()` of this key.
+    pub fn default_rgb(self) -> i32 {
+        match self {
+            Self::ShulkerBox => SHULKER_BOX_COLOR,
+            Self::ShulkerDye(index) => dye_color(DYE_DIFFUSE_COLORS[index]),
+            Self::Bundle => BUNDLE_COLOR,
+            Self::BundleDye(index) => dye_color(DYE_DIFFUSE_COLORS[index]),
+            Self::Generic => GENERIC_CONTAINER_COLOR,
+        }
+    }
+}
+
+/// `ShulkerBoxTooltipUtil.abbreviateInteger`, applied as the original's
+/// `BasePreviewRenderer.drawItem` does: `""` for a count of one.
+pub fn count_label(short: bool, count: i32) -> Option<String> {
+    if count == 1 {
+        None
+    } else if short {
+        Some(abbreviate_integer(count))
+    } else {
+        Some(count.to_string())
+    }
 }
 
 /// One entry of a compact preview: several stacks of the same item merged, with
@@ -270,37 +305,38 @@ impl MergedItemStack {
         }
     }
 
-    /// The stack drawn for this entry: the first one, grown by every later count
-    /// (`MergedItemStack.add`).
+    /// The stack drawn for this entry: the first one, grown by every later count.
     pub fn get(&self) -> &Stack {
         &self.merged
     }
 
     pub fn add(&mut self, stack: &Stack, slot: usize, strategy: ItemStackMergingStrategy) {
-        if slot < self.sub_items.len() {
-            self.sub_items[slot] = stack.copied();
-            if (slot as i32) < self.first_slot {
-                self.first_slot = slot as i32;
-            }
+        if slot >= self.sub_items.len() {
+            return;
+        }
+        self.sub_items[slot] = stack.clone();
+        if (slot as i32) < self.first_slot {
+            self.first_slot = slot as i32;
+        }
 
-            if self.merged.is_empty() {
-                self.merged = if strategy == ItemStackMergingStrategy::Ignore {
-                    stack.without_components()
-                } else {
-                    stack.copied()
-                };
+        if self.merged.is_empty() {
+            self.merged = if strategy == ItemStackMergingStrategy::Ignore {
+                stack.without_components()
             } else {
-                // `ItemStack.grow` is a plain int add in Java: wrap like it.
-                self.merged.count = self.merged.count.wrapping_add(stack.count);
-            }
+                stack.clone()
+            };
+        } else {
+            // `ItemStack.grow` is a plain int add in Java: wrap like it.
+            self.merged.count = self.merged.count.wrapping_add(stack.count);
         }
     }
 
-    pub fn get_sub_stack(&self, slot: i32) -> &Stack {
+    /// `MergedItemStack.getSubStack`.
+    pub fn get_sub_stack(&self, slot: i32) -> Stack {
         if slot >= 0 && (slot as usize) < self.sub_items.len() {
-            &self.sub_items[slot as usize]
+            self.sub_items[slot as usize].clone()
         } else {
-            &self.sub_items[0..0].first().unwrap_or(&EMPTY_STACK)
+            Stack::empty()
         }
     }
 
@@ -317,22 +353,11 @@ impl MergedItemStack {
             other.first_slot.cmp(&self.first_slot)
         }
     }
-
-    /// `getFirstSlot` as a comparator key.
-    fn first_slot_key(&self) -> i32 {
-        self.first_slot
-    }
 }
-
-static EMPTY_STACK: Stack = Stack {
-    item: String::new(),
-    components: String::new(),
-    count: 0,
-};
 
 /// `ItemKey`'s equality: the same item, and the same components unless the
 /// strategy ignores them.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct ItemKey {
     item: String,
     components: String,
@@ -383,13 +408,9 @@ pub fn merge_inventory(
     items.extend(merged.into_iter().map(|(_, merged)| merged));
     match order {
         // `Comparator.reverseOrder()`.
-        CompactPreviewOrder::StackSize => {
-            items.sort_by(|a, b| b.compare_to(a));
-        }
+        CompactPreviewOrder::StackSize => items.sort_by(|a, b| b.compare_to(a)),
         // `Comparator.comparingInt(MergedItemStack::getFirstSlot)`.
-        CompactPreviewOrder::PreviewOrder => {
-            items.sort_by_key(|m| m.first_slot_key());
-        }
+        CompactPreviewOrder::PreviewOrder => items.sort_by_key(|m| m.first_slot()),
     }
     items
 }
@@ -422,21 +443,11 @@ pub fn current_preview_type(
     PreviewType::NoPreview
 }
 
-/// `PreviewType`'s translation key (`api/PreviewType.java`).
-pub fn preview_type_lang_key(preview_type: PreviewType) -> &'static str {
-    match preview_type {
-        PreviewType::NoPreview => "shulkerboxtooltip.preview_type.no_preview",
-        PreviewType::Compact => "shulkerboxtooltip.preview_type.compact",
-        PreviewType::Full => "shulkerboxtooltip.preview_type.full",
-    }
-}
-
 /// A piece of a tooltip hint line with the colour the original gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HintSegment {
     pub text: String,
-    /// `true` for the original's `ChatFormatting.GOLD` prefix, `false` for its
-    /// `ChatFormatting.WHITE` text.
+    /// `true` for the original's `ChatFormatting.GOLD`, `false` for `WHITE`.
     pub gold: bool,
 }
 
@@ -453,6 +464,7 @@ impl HintSegment {
 /// The preview key hint: `ShulkerBoxTooltipClient.getPreviewKeyTooltipHint`.
 ///
 /// `preview_key` and `full_preview_key` are the bound keys' display names.
+#[allow(clippy::too_many_arguments)]
 pub fn preview_key_hint(
     config: &Config,
     preview_requested: bool,
@@ -481,13 +493,13 @@ pub fn preview_key_hint(
     }
     segments.push(HintSegment::gold(": ".to_owned()));
 
-    let content = if current_preview_type(
+    let showing_full = current_preview_type(
         config,
         preview_requested,
         full_preview_key_pressed,
         has_full_preview_mode,
-    ) == PreviewType::NoPreview
-    {
+    ) == PreviewType::NoPreview;
+    let content = if showing_full {
         if config.preview.swap_modes {
             full_hint
         } else {
@@ -510,77 +522,193 @@ pub fn lock_key_hint(
     lock_key: &str,
     lock_hint: &str,
 ) -> Option<Vec<HintSegment>> {
-    if preview_requested && !lock_preview_key_pressed && lock_key_hints_enabled {
-        return Some(vec![
-            HintSegment::gold(lock_key.to_owned()),
-            HintSegment::gold(": ".to_owned()),
-            HintSegment::white(lock_hint.to_owned()),
-        ]);
+    if !preview_requested || lock_preview_key_pressed || !lock_key_hints_enabled {
+        return None;
+    }
+    Some(vec![
+        HintSegment::gold(lock_key.to_owned()),
+        HintSegment::gold(": ".to_owned()),
+        HintSegment::white(lock_hint.to_owned()),
+    ])
+}
+
+/// Whether the mod's own lines are added (`ShulkerBoxTooltipType.MOD`).
+pub fn adds_mod_tooltip(config: &Config) -> bool {
+    config.tooltip.tooltip_type == TooltipType::Mod
+}
+
+// --- providers --------------------------------------------------------------
+
+/// Which provider previews an item, as the original's registry decides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// `ShulkerBoxPreviewProvider`: 27 slots, 9 columns.
+    ShulkerBox,
+    /// Another `InventoryAwarePreviewProvider` container.
+    Inventory,
+    /// `GenericContainerPreviewProvider`: any item with `minecraft:container`.
+    Generic,
+    /// `BundlePreviewProvider`: 64 slots, compact preview only.
+    Bundle,
+}
+
+/// What the original's provider for an item answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProviderSpec {
+    pub kind: Kind,
+    /// `getInventoryMaxSize`.
+    pub inv_size: i32,
+    /// `getMaxRowSize`.
+    pub row_size: i32,
+    /// `getCompactMaxRowSize`.
+    pub compact_row_size: i32,
+    /// Whether this container may hold a loot table, which hides its preview.
+    pub can_use_loot_tables: bool,
+}
+
+impl ProviderSpec {
+    /// `isFullPreviewAvailable`: bundles have no full preview.
+    pub fn has_full_preview(self) -> bool {
+        self.kind != Kind::Bundle
+    }
+}
+
+/// Every dyed and undyed shulker box.
+pub const SHULKER_BOXES: [&str; 17] = [
+    "minecraft:shulker_box",
+    "minecraft:white_shulker_box",
+    "minecraft:orange_shulker_box",
+    "minecraft:magenta_shulker_box",
+    "minecraft:light_blue_shulker_box",
+    "minecraft:yellow_shulker_box",
+    "minecraft:lime_shulker_box",
+    "minecraft:pink_shulker_box",
+    "minecraft:gray_shulker_box",
+    "minecraft:light_gray_shulker_box",
+    "minecraft:cyan_shulker_box",
+    "minecraft:purple_shulker_box",
+    "minecraft:blue_shulker_box",
+    "minecraft:brown_shulker_box",
+    "minecraft:green_shulker_box",
+    "minecraft:red_shulker_box",
+    "minecraft:black_shulker_box",
+];
+
+/// `Items.BUNDLE` and `Items.DYED_BUNDLE`.
+pub const BUNDLES: [&str; 17] = [
+    "minecraft:bundle",
+    "minecraft:white_bundle",
+    "minecraft:orange_bundle",
+    "minecraft:magenta_bundle",
+    "minecraft:light_blue_bundle",
+    "minecraft:yellow_bundle",
+    "minecraft:lime_bundle",
+    "minecraft:pink_bundle",
+    "minecraft:gray_bundle",
+    "minecraft:light_gray_bundle",
+    "minecraft:cyan_bundle",
+    "minecraft:purple_bundle",
+    "minecraft:blue_bundle",
+    "minecraft:brown_bundle",
+    "minecraft:green_bundle",
+    "minecraft:red_bundle",
+    "minecraft:black_bundle",
+];
+
+/// The `InventoryAwarePreviewProvider` registrations of `ShulkerBoxTooltip`,
+/// in the original's order: the item, its container size and its row size.
+const INVENTORY_PROVIDERS: &[(&str, i32, i32)] = &[
+    // chests and barrels: 27 slots, 9 columns
+    ("minecraft:chest", 27, 9),
+    ("minecraft:oxidized_copper_chest", 27, 9),
+    ("minecraft:weathered_copper_chest", 27, 9),
+    ("minecraft:exposed_copper_chest", 27, 9),
+    ("minecraft:copper_chest", 27, 9),
+    ("minecraft:trapped_chest", 27, 9),
+    ("minecraft:barrel", 27, 9),
+    // furnaces and droppers: 3 slots, 3 columns
+    ("minecraft:furnace", 3, 3),
+    ("minecraft:blast_furnace", 3, 3),
+    ("minecraft:smoker", 3, 3),
+    ("minecraft:dropper", 3, 3),
+    ("minecraft:dispenser", 3, 3),
+    // 5 slots, 5 columns
+    ("minecraft:hopper", 5, 5),
+    ("minecraft:brewing_stand", 5, 5),
+    // 6 slots, 3 columns
+    ("minecraft:chiseled_bookshelf", 6, 3),
+    // 1 slot, 1 column
+    ("minecraft:decorated_pot", 1, 1),
+    // shelves: 3 slots, 3 columns
+    ("minecraft:acacia_shelf", 3, 3),
+    ("minecraft:bamboo_shelf", 3, 3),
+    ("minecraft:birch_shelf", 3, 3),
+    ("minecraft:cherry_shelf", 3, 3),
+    ("minecraft:crimson_shelf", 3, 3),
+    ("minecraft:dark_oak_shelf", 3, 3),
+    ("minecraft:jungle_shelf", 3, 3),
+    ("minecraft:mangrove_shelf", 3, 3),
+    ("minecraft:oak_shelf", 3, 3),
+    ("minecraft:pale_oak_shelf", 3, 3),
+    ("minecraft:spruce_shelf", 3, 3),
+    ("minecraft:warped_shelf", 3, 3),
+];
+
+/// `PreviewProviderRegistryImpl.get`: the provider for an item, `None` for an
+/// item the original does not preview.
+///
+/// `default_row` is the `defaultMaxRowSize` setting, which a bundle provider
+/// reads (9 becomes 8).
+pub fn provider_for(item: &str, default_row: i32) -> Option<ProviderSpec> {
+    if SHULKER_BOXES.contains(&item) {
+        return Some(ProviderSpec {
+            kind: Kind::ShulkerBox,
+            inv_size: 27,
+            row_size: 9,
+            compact_row_size: 9,
+            can_use_loot_tables: true,
+        });
+    }
+    if BUNDLES.contains(&item) {
+        let row = bundle_max_row_size(default_row);
+        return Some(ProviderSpec {
+            kind: Kind::Bundle,
+            inv_size: 64,
+            row_size: row,
+            compact_row_size: row,
+            can_use_loot_tables: false,
+        });
+    }
+    if let Some((_, inv_size, row)) = INVENTORY_PROVIDERS
+        .iter()
+        .find(|(id, _, _)| *id == item)
+    {
+        return Some(ProviderSpec {
+            kind: Kind::Inventory,
+            inv_size: *inv_size,
+            row_size: *row,
+            compact_row_size: *row,
+            // The original asks whether the block entity is a
+            // `RandomizableContainer`; these are the ones that are.
+            can_use_loot_tables: *row != 5 && *inv_size != 6 && *inv_size != 1,
+        });
     }
     None
 }
 
-/// The two lines the original's tooltip adds for a container
-/// (`BlockEntityPreviewProvider.getItemListTooltip`).
-pub fn container_line(stack_count: usize, lang: &dyn Fn(&str) -> String) -> String {
-    if stack_count > 0 {
-        lang("container.shulkerbox.contains").replace("%s", &stack_count.to_string())
-    } else {
-        lang("container.shulkerbox.empty")
-    }
-}
+/// The generic provider for an item with a container component but no provider
+/// of its own: 27 slots, 9 columns, the default white window.
+pub const GENERIC: ProviderSpec = ProviderSpec {
+    kind: Kind::Generic,
+    inv_size: 27,
+    row_size: 9,
+    compact_row_size: 9,
+    can_use_loot_tables: true,
+};
 
-/// The original's `ShulkerBoxTooltipType.VANILLA` tooltip: the first five items.
-pub fn vanilla_tooltip_line(items: &[Stack], name: &dyn Fn(&str) -> String) -> String {
-    let mut line = String::new();
-    for stack in items.iter().take(5) {
-        if !stack.is_empty() {
-            if !line.is_empty() {
-                line.push_str(", ");
-            }
-            line.push_str(&name(&stack.item));
-        }
-    }
-    line
-}
-
-/// The preview grid's size in GUI pixels
-/// (`ModPreviewRenderer.getWidth`/`getHeight`).
-pub fn mod_window_size(max_row_size: i32, inv_size: i32) -> (i32, i32) {
-    let columns = max_row_size.min(inv_size.max(1));
-    let width = 14 + columns * 18;
-    let rows = ((inv_size.max(1) as f64) / (max_row_size.max(1) as f64)).ceil() as i32;
-    let height = 14 + rows * 18;
-    (width, height)
-}
-
-/// `VanillaPreviewRenderer.getWidth`/`getHeight`.
-pub fn vanilla_window_size(row_size: i32, inv_size: i32) -> (i32, i32) {
-    let row_size = row_size.min(inv_size.max(1)).max(1);
-    let width = row_size * 24;
-    let rows = ((inv_size.max(1) as f64) / (row_size as f64)).ceil() as i32;
-    (width, rows * 24)
-}
-
-/// `BasePreviewRenderer.getSlotAt`: the slot under a point inside the window.
-pub fn slot_at(
-    x: i32,
-    y: i32,
-    slot_x_offset: i32,
-    slot_y_offset: i32,
-    slot_width: i32,
-    slot_height: i32,
-    max_row_size: i32,
-) -> i32 {
-    let mut slot = -1;
-    if x + 1 >= slot_x_offset && y + 1 >= slot_y_offset {
-        let slot_x = (x + 1 - slot_x_offset) / slot_width;
-        let slot_y = (y + 1 - slot_y_offset) / slot_height;
-        if slot_x < max_row_size {
-            slot = slot_x + slot_y * max_row_size;
-        }
-    }
-    slot
+/// `BundlePreviewProvider.getMaxRowSize`: 8 when the default is 9.
+pub fn bundle_max_row_size(default_row: i32) -> i32 {
+    if default_row == 9 { 8 } else { default_row }
 }
 
 /// `BasePreviewRenderer.setPreview`'s row-size resolution: the provider's row
@@ -600,44 +728,132 @@ pub fn resolve_row_sizes(provider_max_row: i32, provider_compact_row: i32, defau
     (row, compact)
 }
 
-/// `BundlePreviewProvider.getMaxRowSize`: 8 when the default is 9.
-pub fn bundle_max_row_size(default_row: i32) -> i32 {
-    if default_row == 9 { 8 } else { default_row }
-}
-
-/// `PreviewClientTooltipComponent.getWidth`/`getHeight`: the grid is part of the
-/// tooltip box only when the window sits inside it.
-pub fn inside_size(size: (i32, i32), position: PreviewPosition) -> (i32, i32) {
-    if position == PreviewPosition::Inside {
-        size
-    } else {
-        (0, 0)
+/// The theme a preview is drawn with: a bundle's own theme from `themeBundle`,
+/// the configured theme for everything else.
+pub fn theme_for(provider: ProviderSpec, config: &Config) -> Theme {
+    match provider.kind {
+        Kind::Bundle => match config.preview.theme_bundle {
+            BundleTheme::ShulkerBoxTooltip => Theme::ShulkerBoxTooltip,
+            BundleTheme::Vanilla | BundleTheme::VanillaPlus => Theme::Vanilla,
+        },
+        _ => config.preview.theme,
     }
 }
 
-/// The theme a bundle preview uses (`BundlePreviewProvider.getTheme`).
-pub fn bundle_theme(theme: Theme, bundle: crate::config::BundleTheme) -> Theme {
-    match bundle {
-        crate::config::BundleTheme::ShulkerBoxTooltip => theme,
-        crate::config::BundleTheme::Vanilla | crate::config::BundleTheme::VanillaPlus => {
-            Theme::Vanilla
+/// `BasePreviewRenderer.getInvSize` of `ModPreviewRenderer`: the compact
+/// entries, or every slot of the provider.
+pub fn mod_inv_size(provider: ProviderSpec, preview_type: PreviewType, compact_entries: usize) -> i32 {
+    if preview_type == PreviewType::Compact {
+        (compact_entries as i32).max(1)
+    } else {
+        provider.inv_size
+    }
+}
+
+/// `ModPreviewRenderer.getWidth`/`getHeight`.
+pub fn mod_window_size(row_size: i32, inv_size: i32) -> (i32, i32) {
+    let max_row = row_size.max(1);
+    let columns = max_row.min(inv_size.max(1));
+    let width = 14 + columns * 18;
+    let rows = ((inv_size.max(1) as f64) / (max_row as f64)).ceil() as i32;
+    (width, 14 + rows * 18)
+}
+
+/// `VanillaPreviewRenderer.getWidth`/`getHeight`, whose row size is itself
+/// capped by the inventory size.
+pub fn vanilla_window_size(row_size: i32, inv_size: i32) -> (i32, i32) {
+    let row = row_size.max(1).min(inv_size.max(1));
+    let width = row * 24;
+    let rows = ((inv_size.max(1) as f64) / (row as f64)).ceil() as i32;
+    (width, rows * 24)
+}
+
+/// The window one hover draws: its theme, its row size, how many slots it
+/// shows, and its size in GUI pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout {
+    pub theme: Theme,
+    /// The row size the renderer uses (`BasePreviewRenderer.getMaxRowSize`).
+    pub row: i32,
+    /// `getInvSize`: the slots the window has room for.
+    pub inv_size: i32,
+    /// `getWidth`/`getHeight`.
+    pub size: (i32, i32),
+}
+
+/// `BasePreviewRenderer.setPreview`'s sizes, as the two renderers compute them.
+///
+/// `merged_len` is the compact preview's entry count and `last_non_empty` the
+/// index of the container's last filled slot (nothing when it is empty).
+pub fn layout(
+    spec: ProviderSpec,
+    config: &Config,
+    preview_type: PreviewType,
+    merged_len: usize,
+    last_non_empty: Option<usize>,
+) -> Layout {
+    let theme = theme_for(spec, config);
+    let (row_size, compact_row_size) =
+        resolve_row_sizes(spec.row_size, spec.compact_row_size, config.default_max_row_size());
+    let row_base = if preview_type == PreviewType::Compact {
+        compact_row_size
+    } else {
+        row_size
+    };
+    match theme {
+        Theme::ShulkerBoxTooltip => {
+            let inv_size = mod_inv_size(spec, preview_type, merged_len);
+            Layout {
+                theme,
+                row: row_base,
+                inv_size,
+                size: mod_window_size(row_base, inv_size),
+            }
+        }
+        Theme::Vanilla => {
+            // `VanillaPreviewRenderer.getInvSize`: the last filled slot in full
+            // mode, the compact entries otherwise.
+            let inv_size = if preview_type == PreviewType::Compact {
+                (merged_len as i32).max(1)
+            } else {
+                last_non_empty.map_or(0, |slot| slot as i32 + 1)
+            };
+            // `getMaxRowSize` caps the row at the inventory size.
+            let row = row_base.max(1).min(inv_size.max(1));
+            Layout {
+                theme,
+                row,
+                inv_size,
+                size: vanilla_window_size(row, inv_size),
+            }
         }
     }
 }
 
-/// Whether the mod's own tooltip lines are added (`ShulkerBoxTooltipType.MOD`).
-pub fn adds_mod_tooltip(config: &Config) -> bool {
-    config.tooltip.tooltip_type == TooltipType::Mod
+/// `PreviewClientTooltipComponent.getHeight`: an inside window reserves its
+/// height plus four pixels.
+pub fn tooltip_component_size(size: (i32, i32)) -> [f32; 2] {
+    [size.0 as f32, (size.1 + 4) as f32]
+}
+
+/// The tooltip line an inventory provider adds
+/// (`BlockEntityPreviewProvider.getItemListTooltip`): the item count, or
+/// `container.shulkerbox.empty`.
+pub fn container_line_key(stack_count: usize) -> (&'static str, Option<i32>) {
+    if stack_count > 0 {
+        ("container.shulkerbox.contains", Some(stack_count as i32))
+    } else {
+        ("container.shulkerbox.empty", None)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{BundleTheme, CompactPreviewOrder, ItemStackMergingStrategy, PreviewPosition};
+    use crate::config::{CompactPreviewOrder, ItemStackMergingStrategy};
 
     #[test]
     fn abbreviate_integer_matches_the_original() {
-        // The original's own branches, including the awkward ones.
         assert_eq!(abbreviate_integer(i32::MIN), "-2G");
         assert_eq!(abbreviate_integer(0), "0");
         assert_eq!(abbreviate_integer(999), "999");
@@ -657,10 +873,16 @@ mod tests {
     }
 
     #[test]
+    fn count_labels_leave_one_out() {
+        assert_eq!(count_label(true, 1), None);
+        assert_eq!(count_label(true, 1234), Some("1.2k".to_owned()));
+        assert_eq!(count_label(false, 1234), Some("1234".to_owned()));
+    }
+
+    #[test]
     fn rgb_round_trip_and_truncation() {
         assert_eq!(rgb_to_components(16_777_215), [1.0, 1.0, 1.0]);
         assert_eq!(components_to_rgb([1.0, 1.0, 1.0]), 16_777_215);
-        // 740161 = 0x0B4B41
         assert_eq!(components_to_rgb(rgb_to_components(740_161)), 740_161);
         // The original truncates: 0.5*255 = 127.5 -> 127.
         assert_eq!(components_to_rgb([0.5, 0.5, 0.5]), 0x7F7F7F);
@@ -668,23 +890,39 @@ mod tests {
 
     #[test]
     fn default_colors_match_the_original_constants() {
-        assert_eq!(default_color_rgb("default"), 16_777_215);
-        assert_eq!(default_color_rgb("shulker_box"), 9_922_455);
-        assert_eq!(default_color_rgb("bundle"), 8_669_995);
-        assert_eq!(default_color_rgb("ender_chest"), 740_161);
-        // ofDye(WHITE) clamps to 0.15 minimum: 16383998 -> 0x253233-ish? No:
-        // white is F9FFFE, every channel above 0.15, so it survives as itself.
-        assert_eq!(default_color_rgb("white_shulker_box"), 0xF9_FFFE);
+        assert_eq!(WindowColorKey::ShulkerBox.default_rgb(), 0x97_67_97);
+        assert_eq!(WindowColorKey::Bundle.default_rgb(), 0x84_4B_2B);
+        assert_eq!(WindowColorKey::Generic.default_rgb(), 0xFF_FF_FF);
+        // ofDye(WHITE): F9FFFE, every channel above 0.15, so it survives.
+        assert_eq!(WindowColorKey::ShulkerDye(0).default_rgb(), 0xF9_FFFE);
         // BLACK 1D1D21 -> 29/255 = 0.114 -> clamped to 0.15 -> 38 (0x26).
-        assert_eq!(default_color_rgb("black_shulker_box"), 0x26_26_26);
+        assert_eq!(WindowColorKey::ShulkerDye(15).default_rgb(), 0x26_26_26);
+    }
+
+    #[test]
+    fn window_color_keys_follow_the_items() {
+        assert_eq!(
+            window_color_key("minecraft:red_shulker_box"),
+            WindowColorKey::ShulkerDye(14)
+        );
+        assert_eq!(
+            window_color_key("minecraft:shulker_box"),
+            WindowColorKey::ShulkerBox
+        );
+        assert_eq!(
+            window_color_key("minecraft:cyan_bundle"),
+            WindowColorKey::BundleDye(9)
+        );
+        assert_eq!(window_color_key("minecraft:bundle"), WindowColorKey::Bundle);
+        assert_eq!(window_color_key("minecraft:chest"), WindowColorKey::Generic);
     }
 
     fn inv() -> Vec<Stack> {
         vec![
-            Stack::new("minecraft:stone", "", 64),   // slot 0
-            Stack::empty(),                          // slot 1
-            Stack::new("minecraft:dirt", "", 3),     // slot 2
-            Stack::new("minecraft:stone", "", 12),   // slot 3
+            Stack::new("minecraft:stone", "", 64), // slot 0
+            Stack::empty(),                        // slot 1
+            Stack::new("minecraft:dirt", "", 3),   // slot 2
+            Stack::new("minecraft:stone", "", 12), // slot 3
         ]
     }
 
@@ -703,7 +941,6 @@ mod tests {
         assert_eq!(merged[0].first_slot(), 0);
         assert_eq!(merged[1].get().item, "minecraft:dirt");
         assert_eq!(merged[1].get().count, 3);
-        // The sub stack at the merged slot is the original stack.
         assert_eq!(merged[0].get_sub_stack(3).count, 12);
         assert!(merged[0].get_sub_stack(1).is_empty());
     }
@@ -755,7 +992,6 @@ mod tests {
         );
         assert_eq!(ignored.len(), 1);
         assert_eq!(ignored[0].get().count, 2);
-        // IGNORE copies the first stack without its components.
         assert_eq!(ignored[0].get().components, "");
     }
 
@@ -774,7 +1010,6 @@ mod tests {
             current_preview_type(&config, true, true, true),
             PreviewType::Full
         );
-        // No full mode available: always compact.
         assert_eq!(
             current_preview_type(&config, true, true, false),
             PreviewType::Compact
@@ -798,7 +1033,6 @@ mod tests {
     #[test]
     fn key_hints_follow_the_original_branches() {
         let config = Config::default();
-        // Not pressed: "Shift: view contents".
         let hint = preview_key_hint(
             &config,
             false,
@@ -819,7 +1053,6 @@ mod tests {
             ]
         );
 
-        // Compact shown: "Left Alt+Left Shift: view full contents".
         let hint = preview_key_hint(
             &config,
             true,
@@ -841,12 +1074,10 @@ mod tests {
             ]
         );
 
-        // Full already shown: no hint.
-        assert!(
-            preview_key_hint(&config, true, true, true, "S", "A", "c", "f").is_none()
-        );
+        assert!(preview_key_hint(&config, true, true, true, "S", "A", "c", "f").is_none());
+        // No full preview available (a bundle) and compact already shown.
+        assert!(preview_key_hint(&config, true, false, false, "S", "A", "c", "f").is_none());
 
-        // Swap modes flips which hint names the next mode.
         let mut swapped = Config::default();
         swapped.preview.swap_modes = true;
         let hint = preview_key_hint(&swapped, true, false, true, "S", "A", "c", "f").unwrap();
@@ -877,19 +1108,9 @@ mod tests {
         // Vanilla theme: 9*24 wide, 3 rows of 24.
         assert_eq!(vanilla_window_size(9, 27), (216, 72));
         assert_eq!(vanilla_window_size(9, 0), (24, 24));
-    }
-
-    #[test]
-    fn slot_hit_testing_matches_the_original() {
-        // Mod theme: slots start at (8, 8) and are 18x18; the original's +1
-        // makes the one pixel left of a slot belong to it too.
-        assert_eq!(slot_at(7, 8, 8, 8, 18, 18, 9), 0);
-        assert_eq!(slot_at(6, 8, 8, 8, 18, 18, 9), -1);
-        assert_eq!(slot_at(8, 8, 8, 8, 18, 18, 9), 0);
-        assert_eq!(slot_at(26, 8, 8, 8, 18, 18, 9), 1);
-        assert_eq!(slot_at(8, 26, 8, 8, 18, 18, 9), 9);
-        // Past the last column: no slot.
-        assert_eq!(slot_at(8 + 9 * 18, 8, 8, 8, 18, 18, 9), -1);
+        // Vanilla theme caps its row at the inventory size (a furnace: 3).
+        assert_eq!(vanilla_window_size(9, 3), (72, 24));
+        assert_eq!(tooltip_component_size((176, 68)), [176.0, 72.0]);
     }
 
     #[test]
@@ -902,118 +1123,82 @@ mod tests {
     }
 
     #[test]
-    fn inside_only_sizes_when_the_window_is_inside_the_tooltip() {
-        assert_eq!(inside_size((176, 68), PreviewPosition::Inside), (176, 68));
-        assert_eq!(inside_size((176, 68), PreviewPosition::Outside), (0, 0));
+    fn providers_match_the_original_registry() {
+        let shulker = provider_for("minecraft:shulker_box", 9).unwrap();
+        assert_eq!(shulker.kind, Kind::ShulkerBox);
+        assert_eq!((shulker.inv_size, shulker.row_size), (27, 9));
+        assert!(shulker.can_use_loot_tables);
+
+        let bundle = provider_for("minecraft:bundle", 9).unwrap();
+        assert_eq!(bundle.kind, Kind::Bundle);
+        assert_eq!((bundle.inv_size, bundle.row_size), (64, 8));
+        assert!(!bundle.has_full_preview());
+        // The bundle row follows the configured row.
+        assert_eq!(provider_for("minecraft:bundle", 6).unwrap().row_size, 6);
+
+        let chest = provider_for("minecraft:chest", 9).unwrap();
+        assert_eq!((chest.inv_size, chest.row_size), (27, 9));
+        let furnace = provider_for("minecraft:furnace", 9).unwrap();
+        assert_eq!((furnace.inv_size, furnace.row_size), (3, 3));
+        let hopper = provider_for("minecraft:hopper", 9).unwrap();
+        assert_eq!((hopper.inv_size, hopper.row_size), (5, 5));
+        let bookshelf = provider_for("minecraft:chiseled_bookshelf", 9).unwrap();
+        assert_eq!((bookshelf.inv_size, bookshelf.row_size), (6, 3));
+        assert!(!bookshelf.can_use_loot_tables);
+        let pot = provider_for("minecraft:decorated_pot", 9).unwrap();
+        assert_eq!((pot.inv_size, pot.row_size), (1, 1));
+        assert_eq!(provider_for("minecraft:stone", 9), None);
     }
 
     #[test]
-    fn bundle_theme_and_window_colors() {
-        assert_eq!(
-            bundle_theme(Theme::ShulkerBoxTooltip, BundleTheme::Vanilla),
-            Theme::Vanilla
-        );
-        assert_eq!(
-            bundle_theme(Theme::ShulkerBoxTooltip, BundleTheme::VanillaPlus),
-            Theme::Vanilla
-        );
-        assert_eq!(
-            bundle_theme(Theme::ShulkerBoxTooltip, BundleTheme::ShulkerBoxTooltip),
-            Theme::ShulkerBoxTooltip
-        );
-        assert_eq!(shulker_window_color_key("minecraft:red_shulker_box"), "red_shulker_box");
-        assert_eq!(shulker_window_color_key("minecraft:shulker_box"), "shulker_box");
-        assert_eq!(bundle_window_color_key("minecraft:cyan_bundle"), "cyan_bundle");
-        assert_eq!(bundle_window_color_key("minecraft:bundle"), "bundle");
+    fn bundle_theme_comes_from_theme_bundle() {
+        let mut config = Config::default();
+        let bundle = provider_for("minecraft:bundle", 9).unwrap();
+        assert_eq!(theme_for(bundle, &config), Theme::Vanilla);
+        config.preview.theme_bundle = BundleTheme::ShulkerBoxTooltip;
+        assert_eq!(theme_for(bundle, &config), Theme::ShulkerBoxTooltip);
+        config.preview.theme = Theme::Vanilla;
+        let chest = provider_for("minecraft:chest", 9).unwrap();
+        assert_eq!(theme_for(chest, &config), Theme::Vanilla);
+    }
+
+
+    #[test]
+    fn layout_matches_both_renderers() {
+        let config = Config::default();
+        let shulker = provider_for("minecraft:shulker_box", 9).unwrap();
+        // Full: every slot of the container (27), 9 per row.
+        let full = layout(shulker, &config, PreviewType::Full, 2, Some(3));
+        assert_eq!(full.theme, Theme::ShulkerBoxTooltip);
+        assert_eq!((full.row, full.inv_size), (9, 27));
+        assert_eq!(full.size, (176, 68));
+        // Compact: one row of the two merged entries.
+        let compact = layout(shulker, &config, PreviewType::Compact, 2, Some(3));
+        assert_eq!((compact.row, compact.inv_size), (9, 2));
+        assert_eq!(compact.size, (50, 32));
+
+        // The vanilla theme only shows the filled slots in full mode, in 24 px
+        // cells: three filled slots are three cells.
+        let mut vanilla = Config::default();
+        vanilla.preview.theme = Theme::Vanilla;
+        let full = layout(shulker, &vanilla, PreviewType::Full, 2, Some(2));
+        assert_eq!(full.theme, Theme::Vanilla);
+        assert_eq!((full.row, full.inv_size), (3, 3));
+        assert_eq!(full.size, (72, 24));
+
+        // A furnace's 3 slots under the vanilla theme stay one row.
+        let furnace = provider_for("minecraft:furnace", 9).unwrap();
+        let full = layout(furnace, &vanilla, PreviewType::Full, 0, Some(2));
+        assert_eq!(full.row, 3);
+        assert_eq!(full.size, (72, 24));
     }
 
     #[test]
     fn container_lines_use_the_vanilla_keys() {
-        let lang = |key: &str| -> String {
-            match key {
-                "container.shulkerbox.contains" => "Contains %s stack(s)".to_owned(),
-                "container.shulkerbox.empty" => "Empty".to_owned(),
-                _ => key.to_owned(),
-            }
-        };
-        assert_eq!(container_line(3, &lang), "Contains 3 stack(s)");
-        assert_eq!(container_line(0, &lang), "Empty");
-        let items = vec![
-            Stack::new("minecraft:stone", "", 1),
-            Stack::new("minecraft:dirt", "", 1),
-        ];
-        let name = |id: &str| id.to_owned();
         assert_eq!(
-            vanilla_tooltip_line(&items, &name),
-            "minecraft:stone, minecraft:dirt"
+            container_line_key(3),
+            ("container.shulkerbox.contains", Some(3))
         );
-    }
-}
-
-/// Which provider previews an item, as the original's provider registry decides
-/// (`ShulkerBoxTooltip`'s `BlockEntityPreviewProvider` and `BundlePreviewProvider`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PreviewKind {
-    /// A shulker box: 9 columns, compact and full previews.
-    ShulkerBox,
-    /// A bundle: 8 columns, compact preview only.
-    Bundle,
-    /// Another container (chests, furnaces, hoppers...): its own row size.
-    Generic(i32),
-}
-
-impl PreviewKind {
-    /// Whether the full (slot-exact) preview exists for this kind.
-    pub fn has_full_preview(self) -> bool {
-        !matches!(self, PreviewKind::Bundle)
-    }
-
-    /// The provider's `getMaxRowSize`.
-    pub fn max_row(self) -> i32 {
-        match self {
-            PreviewKind::ShulkerBox => 9,
-            PreviewKind::Bundle => 8,
-            PreviewKind::Generic(row) => row,
-        }
-    }
-}
-
-/// The provider an item id goes to, or `None` for an item with no preview.
-pub fn preview_kind(item: &str) -> Option<PreviewKind> {
-    if item.contains("shulker_box") {
-        return Some(PreviewKind::ShulkerBox);
-    }
-    if item.contains("bundle") {
-        return Some(PreviewKind::Bundle);
-    }
-    let row = match item {
-        "minecraft:chest" | "minecraft:trapped_chest" | "minecraft:barrel" => 9,
-        "minecraft:hopper" => 5,
-        "minecraft:dispenser" | "minecraft:dropper" => 3,
-        "minecraft:furnace" | "minecraft:blast_furnace" | "minecraft:smoker" => 3,
-        "minecraft:brewing_stand" => 3,
-        "minecraft:lectern" => 1,
-        "minecraft:decorated_pot" => 1,
-        "minecraft:chiseled_bookshelf" => 6,
-        _ => return None,
-    };
-    Some(PreviewKind::Generic(row))
-}
-
-#[cfg(test)]
-mod preview_kind_tests {
-    use super::*;
-
-    #[test]
-    fn providers_match_the_original() {
-        assert_eq!(preview_kind("minecraft:shulker_box"), Some(PreviewKind::ShulkerBox));
-        assert_eq!(preview_kind("minecraft:red_shulker_box"), Some(PreviewKind::ShulkerBox));
-        assert_eq!(preview_kind("minecraft:bundle"), Some(PreviewKind::Bundle));
-        assert_eq!(preview_kind("minecraft:chest"), Some(PreviewKind::Generic(9)));
-        assert_eq!(preview_kind("minecraft:hopper"), Some(PreviewKind::Generic(5)));
-        assert_eq!(preview_kind("minecraft:furnace"), Some(PreviewKind::Generic(3)));
-        assert_eq!(preview_kind("minecraft:stone"), None);
-        assert!(!PreviewKind::Bundle.has_full_preview());
-        assert!(PreviewKind::ShulkerBox.has_full_preview());
+        assert_eq!(container_line_key(0), ("container.shulkerbox.empty", None));
     }
 }
