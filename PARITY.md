@@ -7,7 +7,7 @@ express it), **out of scope** (belongs to the Java ecosystem, not the game).
 
 | # | Original behaviour | Source | Status | Evidence / reason |
 |---|---|---|---|---|
-| 1 | Preview window on hover: a grid of the container's contents | `ShulkerBoxTooltipClient`, `ModPreviewRenderer` | ported | An `ItemPart` registered for each container item answers `tooltip_component` (size) and `tooltip_component_draw` (draw). Width `14 + cols*18`, height `14 + rows*18`, slots at `8 + n*18`, nine-slice background, item decorations: the original's values (`logic::mod_window_size`, `logic::layout`). |
+| 1 | Preview window on hover: a grid of the container's contents | `ShulkerBoxTooltipClient`, `ModPreviewRenderer` | ported | An `ItemPart` registered for each container item answers `tooltip_component` (size) and `tooltip_component_draw` (draw). Width `14 + cols*18`, height `14 + rows*18`, slots at `8 + n*18`, nine-slice background, item decorations: the original's values (`logic::mod_window_size`, `logic::layout`). Since 0.1.3 the window's texture really is drawn: the `.hmod`'s `assets/` never reach the GUI atlas, so the PNG is embedded and registered with `register_runtime_sprites`, and `glue::draw_window` nine-slices it by hand (32×32, border 7) with the item's tint — 0.1.2 called `gui_nine_slice` on a sprite no atlas had, so the grid floated on the tooltip's own text. |
 | 2 | Full preview (the whole container, empty slots shown as empty slots) | `ModPreviewRenderer`, `BasePreviewRenderer` | ported | `logic::layout`: full mode uses the provider's inventory size (27 for a shulker box, 9 for a furnace, …), compact mode the number of merged entries. |
 | 3 | Inactive-slot fills (`drawInactiveSlots`) | `ModPreviewRenderer` | ported | The loop runs from the provider's active slots to the display slots. Every provider's capacity is an exact multiple of its row (27/9, 9/3, 5/5, 6/3, 1/1), so the original draws nothing either; the port keeps the same arithmetic. |
 | 4 | Vanilla theme (24 px slots, 16 px item at +4, slot background) | `VanillaPreviewRenderer` | ported | `logic::layout` caps the row at the inventory size and shows only the filled slots (`last_non_empty`), `24 px` pitch, `gui_draw_item_with` at `+4,+4`, slot background blitted with `tiled_sprite` (and a flat fill if the sprite is missing). |
@@ -19,17 +19,17 @@ express it), **out of scope** (belongs to the Java ecosystem, not the game).
 | 10 | Lock key hint (`Ctrl: lock tooltip`) | `getLockKeyTooltipHint` | approximated | Hint logic ported and tested (`logic::lock_key_hint`). The lock itself (keeping the tooltip open) has no Horizon hook, so holding Ctrl only hides the hint. |
 | 11 | Preview mode resolution: `swapModes`, `alwaysOn`, providers without a full mode | `getCurrentPreviewType` | ported | `logic::current_preview_type`, tested. |
 | 12 | Tooltip line `Contains N stack(s)` / `Empty` | `BlockEntityPreviewProvider.getItemListTooltip` | ported | `logic::container_line_key` with the game's own `container.shulkerbox.contains`/`.empty` keys; shown when the preview is not in full mode, as in the original. |
-| 13 | `tooltip.type`: `VANILLA`, `MOD`, `NONE` | `TooltipCategory` | approximated | `MOD` adds the line and hints, `NONE` adds nothing, `VANILLA` leaves the lines to the game. The preview window is drawn in all three, as the original's `ItemPart` list is not gated on this setting. |
+| 13 | `tooltip.type`: `VANILLA`, `MOD`, `NONE` | `TooltipCategory` | approximated | `MOD` adds the line and hints, `NONE` adds nothing, `VANILLA` leaves the lines to the game. The preview window is drawn in all three, as the original's `ItemPart` list is not gated on this setting. The original also cancels vanilla's container list for both `MOD` and `NONE` (`ItemContainerContentsMixin`); Horizon cannot cancel one component's lines, so since 0.1.3 `Hooks::item_tooltip` removes exactly the lines `ItemContainerContents.addToTooltip` builds (`logic::vanilla_container_lines`), and only while a preview is actually shown. A stack inside the box with its own custom name keeps its vanilla line, which the port cannot reproduce. |
 | 14 | Loot table info `HIDE`/`SIMPLE`/`ADVANCED` | `ShulkerBoxPreviewProvider.addTooltip` | ported | `minecraft:container_loot` is read from the component patch: `HIDE` restores vanilla's `???????` for shulker boxes, `SIMPLE` adds the `Has loot table` line, `ADVANCED` adds the loot table id. |
 | 15 | Window colours: shulker `0x976797`, bundle `0x844B2B`, generic `0xFFFFFF`, dyed boxes from the dye colour clamped to 0.15 | `api/color/ColorKey`, `impl/color/*` | ported | `logic::{SHULKER_BOX_COLOR, BUNDLE_COLOR, GENERIC_CONTAINER_COLOR, dye_color}`, tested against the Java constants. |
 | 16 | `coloredPreview` toggle | `ColorsCategory` | ported | Off draws a white window, on picks the item's colour key (`Mod::window_color`). |
 | 17 | Window position `INSIDE`/`OUTSIDE`/`OUTSIDE_TOP`/`OUTSIDE_BOTTOM` | `PreviewClientTooltipComponent.extractImage` | blocked | Horizon's image component always sits inside the tooltip, so the setting is not shipped. |
 | 18 | Key bindings: Left Shift, Left Alt, Left Ctrl | `impl/util/Key` | approximated | Horizon settings have no key picker; the three keys are `Choice` settings over the six vanilla Shift/Alt/Ctrl keys, defaulting to the original's left-hand keys, and read live with `ClientHost::is_key_down`. |
-| 19 | Preview options and their defaults | `Configuration.PreviewCategory` | ported | 10 of 12 shipped (`position` and `genericContainerPreview` cannot have an effect, rows 17 and 24). `config::tests::defaults_match_the_original`. |
+| 19 | Preview options and their defaults | `Configuration.PreviewCategory` | ported | 10 of 12 shipped (`position` and `genericContainerPreview` cannot have an effect, rows 17 and 24). `config::tests::defaults_match_the_original`. Since 0.1.3 the defaults a new installation starts on are the original's own: 0.1.2 registered every boolean as `true`, so a fresh `config.toml` had `swapModes = true` and `alwaysOn = true` — a full preview with no key held. `config::default_bool`/`default_range`/`default_choice_index` now read `Config::default()`, and `config::tests::registered_defaults_match_the_original` locks them (preview on, compact). No key was renamed or removed, and `glue::config` still reads the stored settings over the defaults, so an existing file keeps its values. |
 | 20 | Tooltip options and their defaults | `Configuration.TooltipCategory` | approximated | `showKeyHints`, `type`, `lootTableInfoType` ported; `hideShulkerBoxLore` is not shipped (row 30). |
 | 21 | Hover explanation for every setting, in all 17 languages | lang files | ported | Each `SettingSpec` uses the original's label key and `.tooltip` key. Two keys were added for the colour rows (`config.color.generic_container`, `config.option.colors.color.tooltip`), translated in all 17 files. 0.1.2 rewrote the French and English labels and hover texts (the French file lacked `preview.compact_preview_order` and described the row size as columns); the other 15 files are untouched. |
 | 22 | 17 languages | `assets/shulkerboxtooltip/lang/*.json` | ported | Copied from the jar; edits are the two colour keys and the 0.1.2 French/English copy (`en_gb` also gains `Compact Preview Item Order`). A key a language lacks falls back to `en_us`, which Horizon layers under every language. |
-| 23 | Preview window texture (nine-slice, 32×32, border 7) and mod icon | assets | ported | Copied from the jar (MIT), drawn with `gui_nine_slice("shulkerboxtooltip:shulker_box_tooltip")`. |
+| 23 | Preview window texture (nine-slice, 32×32, border 7) and mod icon | assets | ported | Copied from the jar (MIT). Embedded with `include_bytes!`, registered as the runtime sprite `shulkerboxtooltip:gui/shulker_box_tooltip` and drawn by `glue::draw_window`: seven-pixel corners, the edges and centre stretched over the window, tinted with the colour key's RGB at full alpha as `blitSprite(…, color)` does. A missing sprite falls back to vanilla's tooltip fills plus a tinted border, so the window is never invisible. |
 | 24 | `genericContainerPreview`: any item with container data shows a shulker-box-like preview | `GenericContainerPreviewProvider` | blocked | A wasm mod has to subscribe an `ItemPart` to each item id; an arbitrary item cannot be matched. Items with `minecraft:container` that are in the port's own list do preview (chests, furnaces, shelves, …). |
 | 25 | Contents read from the block entity / `minecraft:container` | `PreviewProviderRegistryImpl` | approximated | A wasm mod cannot read the world, so the port reads the item's own component patch (`minecraft:container`, up to 64 entries by slot index) and rebuilds each stack with `ItemStack::from_nbt`. A stack without that component shows no preview or a `???????` lore line, as a server-side preview would. |
 | 26 | Bundle contents and the selected slot | `BundlePreviewProvider`, `BundleMouseActionsMixin` | approximated | Read from `minecraft:bundle_contents` in slot order. The selected slot's highlight and the scroll-over-tooltip action need pointer events Horizon does not give a wasm mod (row 32). |
@@ -40,6 +40,27 @@ express it), **out of scope** (belongs to the Java ecosystem, not the game).
 | 31 | Config GUI (categories, colour picker, undo, reset, restart prompts) | `impl/config/gui/*` | blocked | Horizon draws a mod's page from its `SettingSpec`s: the widgets, the labels and the hover text come from the game, and API 0.2 has no category, sub-heading, group, collapsing or explicit order — only registration order. The port's four runs are therefore just the order of `config::SETTINGS`. The colour button cycles the 16 dye colours; there is no RGB picker, undo or reset. |
 | 32 | Bundle mouse actions (scroll to change the shown item) | `BundleMouseActionsMixin` | blocked | No scroll-over-tooltip hook. |
 | 33 | Preview key state, tooltip lock state, listeners on every key press | `KeyboardHandlerMixin`, `AbstractContainerScreenMixin` | approximated | Replaced by a live key read (`ClientHost::is_key_down`) at tooltip time; the lock is not reproduced (row 10). |
+
+## In-game fixes (0.1.3)
+
+Three defects seen in game with 0.1.2, and where they stand:
+
+1. **No background behind the grid.** The window's nine-slice calls found no
+   sprite, because a wasm mod's packaged textures are not stitched into the GUI
+   atlas. The PNG is now embedded in the binary, registered with
+   `register_runtime_sprites` and drawn region by region with the item's tint
+   (row 1, row 23). The grid keeps the original's geometry — slots at `8 + n*18`
+   inside a window `14 + cols*18` wide — so a nearly full box draws its last
+   column eight pixels inside the border, as the original does.
+2. **Compact was not the default.** Every boolean was registered as `true`, so a
+   fresh `config.toml` swapped the modes (full preview with no key held) and
+   kept the preview always on. The registered defaults are now `Config::default()`'s
+   (row 19).
+3. **The vanilla tooltip stayed under the preview.** The item list vanilla
+   builds from `minecraft:container` duplicated the window's contents. The port
+   now drops those lines while its preview replaces the tooltip (row 13), and
+   leaves every line alone for an ordinary item, for `tooltip.type = VANILLA`
+   and while no preview is shown.
 
 ## Settings screen (0.1.2)
 
@@ -56,13 +77,16 @@ original had but this port cannot honour stays unshipped instead (rows 17, 24,
 
 ## Verification
 
-- **Ported logic**: `cargo test` in the game checkout, 21 cases on `src/logic.rs`
-  and `src/config.rs`, with the values taken from the original's Java.
+- **Ported logic**: `cargo test` in the game checkout, 24 cases on `src/logic.rs`
+  and `src/config.rs`, with the values taken from the original's Java (0.1.3 adds
+  `java_format`, `vanilla_container_lines` and the registered-defaults case).
 - **Glue**: `src/glue.rs` compiles against the checkout's `horizon-mod-api` and
   `cargo horizon-mod build --wasm` packs
   `target/horizon-mod/shulkerboxtooltip.hmod`. `cargo horizon-mod check` was not
   run for 0.1.2: it fetches the signed SDK release of the pinned build, which
   does not exist for this nightly (HTTP 404).
 - **Not run**: the game. No Horizon client on the build machine, so nothing here
-  was seen in game. First things to look at in game: the nine-slice window
-  texture, item decorations over the window, and the tooltip component's origin.
+  was seen in game, before or after 0.1.3. First things to look at in game: the
+  nine-slice window texture and its tint, item decorations over the window, the
+  tooltip component's origin, and the absence of vanilla's container list under
+  a preview.

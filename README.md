@@ -15,11 +15,11 @@ against Horizon's mod API and built to WebAssembly.
 
 | Part | State |
 |---|---|
-| Logic (merging, ordering, sizes, hints, colours, abbreviations, layout) | Ported and tested: 21 `cargo test` cases, values taken from the original's Java |
+| Logic (merging, ordering, sizes, hints, colours, abbreviations, layout) | Ported and tested: 24 `cargo test` cases, values taken from the original's Java |
 | Settings, defaults, hover explanations, 17 languages | Ported: 16 options, every default from the original |
 | Horizon glue (`src/glue.rs`) | Compiles against the game checkout's own `horizon-mod-api` |
 | `.hmod` | Built with `cargo horizon-mod build --wasm` against a Horizon checkout |
-| In game | **Not run**: no Horizon client on the build machine |
+| In game | **Not run**: no Horizon client on the build machine. 0.1.3 fixes the three defects reported from the game (missing window background, non-compact defaults, vanilla container list under the preview); see `PARITY.md`, "In-game fixes" |
 
 `PARITY.md` is the ledger: one row per behaviour of the original 5.4.1 and where
 this port stands. Read it before trusting a feature.
