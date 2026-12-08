@@ -26,6 +26,15 @@ impl LootTableInfoType {
             Self::Advanced => "shulkerboxtooltip.config.loot_table_info_type.advanced",
         }
     }
+
+    /// The original's enum ordinal: the option's index in the settings row.
+    pub fn index(self) -> usize {
+        match self {
+            Self::Hide => 0,
+            Self::Simple => 1,
+            Self::Advanced => 2,
+        }
+    }
 }
 
 /// `Configuration.ShulkerBoxTooltipType`.
@@ -44,6 +53,15 @@ impl TooltipType {
             Self::None => "shulkerboxtooltip.config.tooltip_type.none",
         }
     }
+
+    /// The original's enum ordinal: the option's index in the settings row.
+    pub fn index(self) -> usize {
+        match self {
+            Self::Vanilla => 0,
+            Self::Mod => 1,
+            Self::None => 2,
+        }
+    }
 }
 
 /// `api/config/Theme`.
@@ -58,6 +76,14 @@ impl Theme {
         match self {
             Self::ShulkerBoxTooltip => "shulkerboxtooltip.config.theme.shulkerboxtooltip",
             Self::Vanilla => "shulkerboxtooltip.config.theme.vanilla",
+        }
+    }
+
+    /// The original's enum ordinal: the option's index in the settings row.
+    pub fn index(self) -> usize {
+        match self {
+            Self::ShulkerBoxTooltip => 0,
+            Self::Vanilla => 1,
         }
     }
 }
@@ -78,6 +104,15 @@ impl BundleTheme {
             Self::ShulkerBoxTooltip => "shulkerboxtooltip.config.theme.shulkerboxtooltip",
         }
     }
+
+    /// The original's enum ordinal: the option's index in the settings row.
+    pub fn index(self) -> usize {
+        match self {
+            Self::Vanilla => 0,
+            Self::VanillaPlus => 1,
+            Self::ShulkerBoxTooltip => 2,
+        }
+    }
 }
 
 /// `api/config/ItemStackMergingStrategy`.
@@ -96,6 +131,15 @@ impl ItemStackMergingStrategy {
             Self::Separate => "shulkerboxtooltip.config.item_stack_merging_strategy.separate",
         }
     }
+
+    /// The original's enum ordinal: the option's index in the settings row.
+    pub fn index(self) -> usize {
+        match self {
+            Self::Ignore => 0,
+            Self::FirstItem => 1,
+            Self::Separate => 2,
+        }
+    }
 }
 
 /// `api/config/CompactPreviewOrder`.
@@ -110,6 +154,14 @@ impl CompactPreviewOrder {
         match self {
             Self::StackSize => "shulkerboxtooltip.config.compact_preview_order.stack_size",
             Self::PreviewOrder => "shulkerboxtooltip.config.compact_preview_order.preview_order",
+        }
+    }
+
+    /// The original's enum ordinal: the option's index in the settings row.
+    pub fn index(self) -> usize {
+        match self {
+            Self::StackSize => 0,
+            Self::PreviewOrder => 1,
         }
     }
 }
@@ -464,6 +516,53 @@ pub fn default_key_index(id: &str) -> usize {
     }
 }
 
+/// The original's default for the `SettingKind::Bool` row `id`.
+///
+/// The game writes a mod's defaults into a fresh `.horizon-mod-data/<id>/config.toml`
+/// from the `SettingSpec` each row is registered with, so this is what a new
+/// installation starts on. A configuration file that already holds the key keeps
+/// its own value: `glue::config` reads the stored settings over these defaults
+/// whatever they are.
+pub fn default_bool(id: &str) -> bool {
+    let defaults = Config::default();
+    match id {
+        "preview.enable" => defaults.preview.enable,
+        "preview.always_on" => defaults.preview.always_on,
+        "preview.swap_modes" => defaults.preview.swap_modes,
+        "preview.short_item_counts" => defaults.preview.short_item_counts,
+        "tooltip.show_key_hints" => defaults.tooltip.show_key_hints,
+        "colors.colored_preview" => defaults.colors.colored_preview,
+        _ => false,
+    }
+}
+
+/// The original's default for the `SettingKind::Range` row `id`.
+pub fn default_range(id: &str) -> f64 {
+    let defaults = Config::default();
+    match id {
+        "preview.default_max_row_size" => defaults.preview.default_max_row_size as f64,
+        _ => 0.0,
+    }
+}
+
+/// The original's default for the `SettingKind::Choice` row `id`: the index of
+/// its option in `SETTINGS`'s list.
+pub fn default_choice_index(id: &str) -> usize {
+    let defaults = Config::default();
+    match id {
+        "preview.compact_preview_order" => defaults.preview.compact_preview_order.index(),
+        "preview.compact_preview_nbt_behavior" => {
+            defaults.preview.compact_preview_component_behavior.index()
+        }
+        "tooltip.type" => defaults.tooltip.tooltip_type.index(),
+        "tooltip.loot_table_info_type" => defaults.tooltip.loot_table_info_type.index(),
+        "preview.theme" => defaults.preview.theme.index(),
+        "preview.theme_bundle" => defaults.preview.theme_bundle.index(),
+        _ if id.starts_with("controls.") => default_key_index(id),
+        _ => 0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -551,5 +650,45 @@ mod tests {
             KEY_OPTION_KEYS[default_key_index("controls.lock_tooltip_key")],
             "key.keyboard.left.control"
         );
+    }
+
+    /// What a fresh installation starts on: the game writes these into the
+    /// mod's `config.toml`, so they must be the original's own defaults --
+    /// the preview on, compact mode (no `swap_modes`, not always on).
+    #[test]
+    fn registered_defaults_match_the_original() {
+        assert_eq!(default_bool("preview.enable"), true);
+        assert_eq!(default_bool("preview.always_on"), false);
+        assert_eq!(default_bool("preview.swap_modes"), false);
+        assert_eq!(default_bool("preview.short_item_counts"), true);
+        assert_eq!(default_bool("tooltip.show_key_hints"), true);
+        assert_eq!(default_bool("colors.colored_preview"), true);
+        assert_eq!(default_range("preview.default_max_row_size"), 9.0);
+
+        assert_eq!(default_choice_index("preview.compact_preview_order"), 0);
+        assert_eq!(default_choice_index("preview.compact_preview_nbt_behavior"), 2);
+        assert_eq!(default_choice_index("tooltip.type"), 1);
+        assert_eq!(default_choice_index("tooltip.loot_table_info_type"), 0);
+        assert_eq!(default_choice_index("preview.theme"), 0);
+        assert_eq!(default_choice_index("preview.theme_bundle"), 0);
+        assert_eq!(default_choice_index("controls.preview_key"), 0);
+
+        // Every `SETTINGS` row resolves to a default its own kind accepts.
+        for setting in SETTINGS {
+            match &setting.kind {
+                SettingKind::Bool => {
+                    let _ = default_bool(setting.id);
+                }
+                SettingKind::Range { min, max } => {
+                    let value = default_range(setting.id);
+                    assert!(value >= *min && value <= *max, "{}", setting.id);
+                }
+                SettingKind::Choice(options) => {
+                    let index = default_choice_index(setting.id);
+                    assert!(index < options.len(), "{}", setting.id);
+                }
+                SettingKind::Color => {}
+            }
+        }
     }
 }
