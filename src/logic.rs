@@ -847,6 +847,72 @@ pub fn container_line_key(stack_count: usize) -> (&'static str, Option<i32>) {
     }
 }
 
+/// Java's `String.format` for the handful of patterns a translation uses: `%s`
+/// takes the arguments in order, `%<n>$s` the n-th, `%%` is a per cent sign.
+/// Vanilla builds its container lines with it.
+pub fn java_format(pattern: &str, args: &[String]) -> String {
+    let mut out = String::new();
+    let mut next = 0usize;
+    let mut chars = pattern.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            out.push(c);
+            continue;
+        }
+        let mut digits = String::new();
+        while let Some(&d) = chars.peek() {
+            if d.is_ascii_digit() {
+                digits.push(d);
+                chars.next();
+            } else {
+                break;
+            }
+        }
+        match chars.next() {
+            Some('%') if digits.is_empty() => out.push('%'),
+            Some('$') if !digits.is_empty() => {
+                if chars.next() == Some('s') {
+                    let index = digits.parse::<usize>().unwrap_or(1).saturating_sub(1);
+                    out.push_str(args.get(index).map_or("", String::as_str));
+                }
+            }
+            Some('s') if digits.is_empty() => {
+                out.push_str(args.get(next).map_or("", String::as_str));
+                next += 1;
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// `ItemContainerContents.addToTooltip`: "count x name" for the first five
+/// stacks in slot order, then how many more there are.
+///
+/// The original cancels these lines whenever its tooltip type is not VANILLA
+/// (`ItemContainerContentsMixin`), because its preview lists the same items.
+/// Horizon has no way to cancel one component's lines, so the port removes the
+/// lines vanilla built, which are exactly these.
+///
+/// `slots` is the container's filled slots in slot order, `count_format` its
+/// `item.container.item_count` translation and `more_format` its
+/// `item.container.more_items`.
+pub fn vanilla_container_lines(
+    slots: &[(i32, String)],
+    count_format: &str,
+    more_format: &str,
+) -> Vec<String> {
+    let mut lines: Vec<String> = slots
+        .iter()
+        .take(5)
+        .map(|(count, name)| java_format(count_format, &[count.to_string(), name.clone()]))
+        .collect();
+    if slots.len() > 5 {
+        lines.push(java_format(more_format, &[(slots.len() - 5).to_string()]));
+    }
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1200,5 +1266,39 @@ mod tests {
             ("container.shulkerbox.contains", Some(3))
         );
         assert_eq!(container_line_key(0), ("container.shulkerbox.empty", None));
+    }
+
+    #[test]
+    fn java_format_reads_ordered_and_indexed_arguments() {
+        let args = ["64".to_owned(), "Bamboo Mosaic".to_owned()];
+        assert_eq!(java_format("%s x %s", &args), "64 x Bamboo Mosaic");
+        assert_eq!(java_format("%2$s× %1$s", &args), "Bamboo Mosaic× 64");
+        assert_eq!(java_format("100%% plain", &args), "100% plain");
+        assert_eq!(java_format("%s", &[]), "");
+    }
+
+    /// The lines Horizon builds from `minecraft:container`, which the port drops
+    /// when its preview replaces the tooltip: five stacks, then "and N more...".
+    #[test]
+    fn vanilla_container_lines_list_five_then_the_rest() {
+        let slots: Vec<(i32, String)> = (0..7)
+            .map(|i| (i + 1, format!("Item {i}")))
+            .collect();
+        let lines = vanilla_container_lines(&slots, "%s x %s", "and %s more...");
+        assert_eq!(
+            lines,
+            [
+                "1 x Item 0",
+                "2 x Item 1",
+                "3 x Item 2",
+                "4 x Item 3",
+                "5 x Item 4",
+                "and 2 more...",
+            ]
+        );
+
+        let three = vanilla_container_lines(&slots[..3], "%s x %s", "and %s more...");
+        assert_eq!(three, ["1 x Item 0", "2 x Item 1", "3 x Item 2"]);
+        assert!(vanilla_container_lines(&[], "%s x %s", "and %s more...").is_empty());
     }
 }
