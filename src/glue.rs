@@ -8,8 +8,9 @@
 
 use mod_api::text::TextStyle;
 use mod_api::{
-    self, ClientHost, Compound, Hooks, ItemPart, ItemStack, Registrar,
-    RegistrationContext, SettingSpec, Text, TooltipComponentDrawEvent, TooltipComponentEvent,
+    self, ClientHost, Compound, DrawContext, Hooks, Identifier, ItemPart, ItemStack,
+    ItemTooltipEvent, RegisterRuntimeSpritesEvent, Registrar, RegistrationContext, RuntimeSprite,
+    SettingSpec, Text, TextureAtlas, TooltipComponentDrawEvent, TooltipComponentEvent,
     TooltipEvent,
 };
 
@@ -28,7 +29,20 @@ const OWN_COLOR: u32 = u32::MAX;
 const VANILLA_SLOT_FALLBACK: u32 = 0x8B8B8B8B;
 
 /// The preview window's nine-slice texture, from the original's assets.
-const WINDOW_TEXTURE: &str = "shulkerboxtooltip:shulker_box_tooltip";
+///
+/// A `.hmod`'s own `assets/` never reach the GUI atlas, so the texture is
+/// embedded in the mod and registered as a runtime sprite under the name the
+/// renderer draws it by (`ModPreviewRenderer.DEFAULT_TEXTURE_LIGHT`).
+const WINDOW_TEXTURE: &str = "shulkerboxtooltip:gui/shulker_box_tooltip";
+const WINDOW_TEXTURE_PNG: &[u8] = include_bytes!(
+    "../assets/shulkerboxtooltip/textures/gui/sprites/shulker_box_tooltip.png"
+);
+/// `shulker_box_tooltip.png` is 32 by 32 with a seven-pixel border, as its
+/// `.mcmeta`'s `gui.scaling` says (`border`: 7, `stretch_inner`: false).
+const WINDOW_TEXTURE_SIZE: f32 = 32.0;
+const WINDOW_BORDER: f32 = 7.0;
+/// The vanilla tooltip's own fill, for the window when the sprite is missing.
+const WINDOW_FALLBACK_BACKGROUND: u32 = 0xF010_0010;
 /// The vanilla bundle preview sprites the original's vanilla theme draws.
 const VANILLA_SLOT_SPRITE: &str = "minecraft:container/bundle/slot_background";
 
@@ -407,35 +421,28 @@ impl Mod {
 impl Hooks for Mod {
     fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
         for setting in config::SETTINGS {
+            // Every default is the original's own (`Configuration`), because the
+            // game writes these into a fresh installation's config file.
             let spec = match &setting.kind {
-                config::SettingKind::Bool => {
-                    SettingSpec::toggle(setting.id, setting.label_key, true)
-                }
+                config::SettingKind::Bool => SettingSpec::toggle(
+                    setting.id,
+                    setting.label_key,
+                    config::default_bool(setting.id),
+                ),
                 config::SettingKind::Range { min, max } => SettingSpec::range(
                     setting.id,
                     setting.label_key,
                     *min,
                     *max,
                     1.0,
-                    *max,
+                    config::default_range(setting.id),
                 ),
-                config::SettingKind::Choice(options) => {
-                    let default = if setting.id == "preview.compact_preview_nbt_behavior" {
-                        2
-                    } else if setting.id == "tooltip.type" {
-                        1
-                    } else if setting.id.starts_with("controls.") {
-                        config::default_key_index(setting.id)
-                    } else {
-                        0
-                    };
-                    SettingSpec::choice(
-                        setting.id,
-                        setting.label_key,
-                        options.iter().map(|(_, lang)| *lang).collect::<Vec<_>>(),
-                        default,
-                    )
-                }
+                config::SettingKind::Choice(options) => SettingSpec::choice(
+                    setting.id,
+                    setting.label_key,
+                    options.iter().map(|(_, lang)| *lang).collect::<Vec<_>>(),
+                    config::default_choice_index(setting.id),
+                ),
                 config::SettingKind::Color => continue,
             };
             let _ = r.register_setting(described(spec, setting.id));
@@ -470,6 +477,249 @@ impl Hooks for Mod {
             let key = r.item_key(item);
             r.item_part(key, ContainerPart { item });
         }
+    }
+
+    /// The preview window's texture, so `gui_nine_slice` and `sprite` find it: a
+    /// mod's packaged assets are not stitched into the GUI atlas.
+    fn register_runtime_sprites(
+        &self,
+        _cx: &RegistrationContext,
+        event: &mut RegisterRuntimeSpritesEvent<'_>,
+    ) {
+        let Ok(id) = Identifier::parse(WINDOW_TEXTURE) else {
+            return;
+        };
+        event.sprites.push(RuntimeSprite {
+            atlas: TextureAtlas::Gui,
+            id,
+            png: WINDOW_TEXTURE_PNG.to_vec(),
+        });
+    }
+
+    /// `ItemTooltipEvent`, where the original cancels vanilla's container list
+    /// (`ItemContainerContentsMixin`) because its window already shows the items.
+    ///
+    /// Horizon cannot cancel one component's lines, so the port removes exactly
+    /// the lines `ItemContainerContents.addToTooltip` builds, and only while the
+    /// preview is the tooltip the player sees: with the vanilla tooltip type, or
+    /// no preview, every vanilla line stays.
+    fn item_tooltip(&self, host: &dyn ClientHost, event: &mut ItemTooltipEvent<'_>) {
+        let config = config(host);
+        if config.tooltip.tooltip_type == TooltipType::Vanilla || !config.preview.enable {
+            return;
+        }
+
+        // Only `minecraft:container` prints item lines; a bundle's contents are
+        // an image, and every other item keeps its tooltip untouched.
+        let Some(entries) = container_entries(event.stack) else {
+            return;
+        };
+        if entries.is_empty() {
+            return;
+        }
+        // A loot table hides the preview (`canUseLootTables`), so vanilla's own
+        // lines are all the player has left.
+        let has_loot_table = event
+            .stack
+            .components()
+            .is_some_and(|components| {
+                nbt_get(components.as_nbt(), "minecraft:container_loot").is_some()
+            });
+        if has_loot_table {
+            return;
+        }
+        if Mod::preview_type(host, &config, logic::GENERIC) == PreviewType::NoPreview {
+            return;
+        }
+
+        let (Some(count_format), Some(more_format)) = (
+            host.translate("item.container.item_count"),
+            host.translate("item.container.more_items"),
+        ) else {
+            return;
+        };
+        let slots: Vec<(i32, String)> = entries
+            .iter()
+            .map(|(_, count, id)| (*count, item_names(host, id)))
+            .collect();
+        for line in logic::vanilla_container_lines(&slots, &count_format, &more_format) {
+            if let Some(index) = event
+                .lines
+                .iter()
+                .position(|(text, _)| literal_line(text).as_deref() == Some(line.as_str()))
+            {
+                event.lines.remove(index);
+            }
+        }
+    }
+}
+
+/// `ItemContainerContents`' slots, in slot order: `(slot, count, item id)`.
+/// `None` for a stack that carries no `minecraft:container`.
+fn container_entries(stack: &ItemStack) -> Option<Vec<(i32, i32, String)>> {
+    let components = stack.components()?;
+    let patch = components.as_nbt();
+    let entries = stack_list(patch, "minecraft:container").or_else(|| {
+        let mod_api::Tag::Compound(wrapper) = nbt_get(patch, "minecraft:container")? else {
+            return None;
+        };
+        stack_list(wrapper, "items")
+    })?;
+    let mut slots = Vec::new();
+    for entry in entries {
+        let index = match nbt_get(entry, "slot") {
+            Some(mod_api::Tag::Int(index)) => *index,
+            Some(mod_api::Tag::Byte(index)) => i32::from(*index),
+            _ => continue,
+        };
+        let Some(mod_api::Tag::Compound(item)) = nbt_get(entry, "item") else {
+            continue;
+        };
+        let Some((id, count)) = id_and_count(item) else {
+            continue;
+        };
+        slots.push((index, count, id));
+    }
+    slots.sort_by_key(|(index, ..)| *index);
+    Some(slots)
+}
+
+/// The item's name as vanilla lists it in a container's lines: its translation.
+/// A stack with its own `custom_name` is listed differently and keeps its line.
+fn item_names(host: &dyn ClientHost, id: &str) -> String {
+    let key = format!("item.{}", id.replace(':', "."));
+    host.translate(&key)
+        .unwrap_or_else(|| id.rsplit(':').next().unwrap_or(id).to_owned())
+}
+
+/// The text of a line made of plain literals, as vanilla builds its container
+/// lines; `None` for a translation, which is not one of them.
+fn literal_line(text: &Text) -> Option<String> {
+    fn walk(text: &Text, out: &mut String) -> bool {
+        match &text.content {
+            mod_api::text::TextContent::Literal(value) => out.push_str(value),
+            _ => return false,
+        }
+        text.children.iter().all(|child| walk(child, out))
+    }
+    let mut out = String::new();
+    walk(text, &mut out).then_some(out)
+}
+
+/// The original's window, nine-sliced over `rect` and tinted with the item's
+/// colour (`ModPreviewRenderer.drawBackground`: a `blitSprite` of the 32 by 32
+/// texture with a seven-pixel border).
+///
+/// The sprite is drawn in nine regions by hand: the GUI atlas has no nine-slice
+/// metadata for a runtime sprite, and a one-pixel border would not look like the
+/// original's. Every region is scaled identically (the texture's centre is 18 by
+/// 18, the size of a slot), so stretching and tiling agree.
+fn draw_window(draw: &mut dyn DrawContext, origin: [f32; 2], rect: (i32, i32), color: u32) {
+    let [x, y] = origin;
+    let (w, h) = (rect.0 as f32, rect.1 as f32);
+    let tex = WINDOW_TEXTURE_SIZE;
+    let border = WINDOW_BORDER;
+    let inner = tex - 2.0 * border;
+    let tint = Some(color);
+
+    // A window narrower than its own border, which no preview is, is drawn whole.
+    if w < 2.0 * border || h < 2.0 * border {
+        draw.sprite(WINDOW_TEXTURE, [0.0, 0.0, tex, tex], [x, y, w, h], tint);
+        return;
+    }
+
+    let iw = w - 2.0 * border;
+    let ih = h - 2.0 * border;
+    let first = draw.sprite(
+        WINDOW_TEXTURE,
+        [0.0, 0.0, border, border],
+        [x, y, border, border],
+        tint,
+    );
+    if !first {
+        // No texture in the atlas: the same window as vanilla's own fills, so
+        // the grid never floats on the tooltip's text.
+        draw.fill([x, y, w, h], WINDOW_FALLBACK_BACKGROUND);
+        let edge = (color & 0x00FF_FFFF) | 0x5000_0000;
+        draw.fill([x, y, w, 1.0], edge);
+        draw.fill([x, y + h - 1.0, w, 1.0], edge);
+        draw.fill([x, y, 1.0, h], edge);
+        draw.fill([x + w - 1.0, y, 1.0, h], edge);
+        return;
+    }
+
+    // The other three corners.
+    draw.sprite(
+        WINDOW_TEXTURE,
+        [tex - border, 0.0, border, border],
+        [x + w - border, y, border, border],
+        tint,
+    );
+    draw.sprite(
+        WINDOW_TEXTURE,
+        [0.0, tex - border, border, border],
+        [x, y + h - border, border, border],
+        tint,
+    );
+    draw.sprite(
+        WINDOW_TEXTURE,
+        [tex - border, tex - border, border, border],
+        [x + w - border, y + h - border, border, border],
+        tint,
+    );
+
+    // `stretch_inner` is false: the edges and the centre repeat their 18 px
+    // tile, the last row and column cut.
+    tile_sprite(draw, [border, 0.0, inner, border], [x + border, y, iw, border], tint);
+    tile_sprite(
+        draw,
+        [border, tex - border, inner, border],
+        [x + border, y + h - border, iw, border],
+        tint,
+    );
+    tile_sprite(draw, [0.0, border, border, inner], [x, y + border, border, ih], tint);
+    tile_sprite(
+        draw,
+        [tex - border, border, border, inner],
+        [x + w - border, y + border, border, ih],
+        tint,
+    );
+    tile_sprite(
+        draw,
+        [border, border, inner, inner],
+        [x + border, y + border, iw, ih],
+        tint,
+    );
+}
+
+/// `blitTiledSprite`: the region `src` of the window texture, in its own
+/// pixels, repeated across `dst` from its top left.
+fn tile_sprite(
+    draw: &mut dyn DrawContext,
+    src: [f32; 4],
+    dst: [f32; 4],
+    tint: Option<u32>,
+) {
+    let [sx, sy, sw, sh] = src;
+    let [dx, dy, dw, dh] = dst;
+    if sw <= 0.0 || sh <= 0.0 || dw <= 0.0 || dh <= 0.0 {
+        return;
+    }
+    let mut y = 0.0;
+    while y < dh {
+        let h = sh.min(dh - y);
+        let mut x = 0.0;
+        while x < dw {
+            let w = sw.min(dw - x);
+            draw.sprite(
+                WINDOW_TEXTURE,
+                [sx, sy, w, h],
+                [dx + x, dy + y, w, h],
+                tint,
+            );
+            x += sw;
+        }
+        y += sh;
     }
 }
 
@@ -627,9 +877,10 @@ impl ItemPart for ContainerPart {
         match theme {
             Theme::ShulkerBoxTooltip => {
                 let (width, height) = size;
-                event.draw.gui_nine_slice(
-                    WINDOW_TEXTURE,
-                    [x, y, width as f32, height as f32],
+                draw_window(
+                    &mut *event.draw,
+                    [x, y],
+                    (width, height),
                     Mod::window_color(host, &config, self.item),
                 );
                 let columns = row.max(1).min(inv_size.max(1));
