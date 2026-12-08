@@ -249,8 +249,6 @@ pub struct ControlsCategory {
     pub preview_key: String,
     /// `Key.defaultFullPreviewKey()`: `key.keyboard.left.alt`
     pub full_preview_key: String,
-    /// `Key.defaultLockTooltipKey()`: `key.keyboard.left.control`
-    pub lock_tooltip_key: String,
 }
 
 impl Default for ControlsCategory {
@@ -258,7 +256,6 @@ impl Default for ControlsCategory {
         Self {
             preview_key: "key.keyboard.left.shift".to_owned(),
             full_preview_key: "key.keyboard.left.alt".to_owned(),
-            lock_tooltip_key: "key.keyboard.left.control".to_owned(),
         }
     }
 }
@@ -309,7 +306,10 @@ pub struct SettingSpec {
 
 pub enum SettingKind {
     Bool,
-    Range { min: f64, max: f64 },
+    Range {
+        min: f64,
+        max: f64,
+    },
     /// A fixed list of options, each with its lang key.
     Choice(&'static [(&'static str, &'static str)]),
     /// A colour, `0xRRGGBB`.
@@ -429,12 +429,6 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Choice(&KEY_OPTIONS),
     },
     SettingSpec {
-        id: "controls.lock_tooltip_key",
-        label_key: "shulkerboxtooltip.config.option.controls.lock_tooltip_key",
-        tooltip_key: "shulkerboxtooltip.config.option.controls.lock_tooltip_key.tooltip",
-        kind: SettingKind::Choice(&KEY_OPTIONS),
-    },
-    SettingSpec {
         id: "tooltip.show_key_hints",
         label_key: "shulkerboxtooltip.config.option.tooltip.show_key_hints",
         tooltip_key: "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip",
@@ -456,10 +450,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         label_key: "shulkerboxtooltip.config.option.tooltip.loot_table_info_type",
         tooltip_key: "shulkerboxtooltip.config.option.tooltip.loot_table_info_type.tooltip",
         kind: SettingKind::Choice(&[
-            (
-                "hide",
-                "shulkerboxtooltip.config.loot_table_info_type.hide",
-            ),
+            ("hide", "shulkerboxtooltip.config.loot_table_info_type.hide"),
             (
                 "simple",
                 "shulkerboxtooltip.config.loot_table_info_type.simple",
@@ -512,7 +503,7 @@ pub fn default_key_index(id: &str) -> usize {
     match id {
         "controls.preview_key" => 0,
         "controls.full_preview_key" => 1,
-        _ => 2,
+        _ => 0,
     }
 }
 
@@ -593,12 +584,11 @@ mod tests {
         assert!(c.colors.colored_preview);
         assert_eq!(c.controls.preview_key, "key.keyboard.left.shift");
         assert_eq!(c.controls.full_preview_key, "key.keyboard.left.alt");
-        assert_eq!(c.controls.lock_tooltip_key, "key.keyboard.left.control");
     }
 
     #[test]
     fn every_setting_has_a_label_and_a_hover_explanation() {
-        assert_eq!(SETTINGS.len(), 16);
+        assert_eq!(SETTINGS.len(), 15);
         for s in SETTINGS {
             assert!(!s.label_key.is_empty(), "{}", s.id);
             assert!(
@@ -628,7 +618,6 @@ mod tests {
                 "preview.short_item_counts",
                 "controls.preview_key",
                 "controls.full_preview_key",
-                "controls.lock_tooltip_key",
                 "tooltip.show_key_hints",
                 "tooltip.type",
                 "tooltip.loot_table_info_type",
@@ -641,14 +630,13 @@ mod tests {
 
     #[test]
     fn control_defaults_are_the_original_keys() {
-        assert_eq!(KEY_OPTION_KEYS[default_key_index("controls.preview_key")], "key.keyboard.left.shift");
+        assert_eq!(
+            KEY_OPTION_KEYS[default_key_index("controls.preview_key")],
+            "key.keyboard.left.shift"
+        );
         assert_eq!(
             KEY_OPTION_KEYS[default_key_index("controls.full_preview_key")],
             "key.keyboard.left.alt"
-        );
-        assert_eq!(
-            KEY_OPTION_KEYS[default_key_index("controls.lock_tooltip_key")],
-            "key.keyboard.left.control"
         );
     }
 
@@ -666,7 +654,10 @@ mod tests {
         assert_eq!(default_range("preview.default_max_row_size"), 9.0);
 
         assert_eq!(default_choice_index("preview.compact_preview_order"), 0);
-        assert_eq!(default_choice_index("preview.compact_preview_nbt_behavior"), 2);
+        assert_eq!(
+            default_choice_index("preview.compact_preview_nbt_behavior"),
+            2
+        );
         assert_eq!(default_choice_index("tooltip.type"), 1);
         assert_eq!(default_choice_index("tooltip.loot_table_info_type"), 0);
         assert_eq!(default_choice_index("preview.theme"), 0);

@@ -13,5 +13,6 @@ pub mod config;
 pub mod logic;
 
 mod glue;
+mod settings_screen;
 
 pub use glue::Mod;

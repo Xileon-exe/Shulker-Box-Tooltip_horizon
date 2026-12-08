@@ -514,24 +514,6 @@ pub fn preview_key_hint(
     Some(segments)
 }
 
-/// The lock key hint: `ShulkerBoxTooltipClient.getLockKeyTooltipHint`.
-pub fn lock_key_hint(
-    preview_requested: bool,
-    lock_preview_key_pressed: bool,
-    lock_key_hints_enabled: bool,
-    lock_key: &str,
-    lock_hint: &str,
-) -> Option<Vec<HintSegment>> {
-    if !preview_requested || lock_preview_key_pressed || !lock_key_hints_enabled {
-        return None;
-    }
-    Some(vec![
-        HintSegment::gold(lock_key.to_owned()),
-        HintSegment::gold(": ".to_owned()),
-        HintSegment::white(lock_hint.to_owned()),
-    ])
-}
-
 /// Whether the mod's own lines are added (`ShulkerBoxTooltipType.MOD`).
 pub fn adds_mod_tooltip(config: &Config) -> bool {
     config.tooltip.tooltip_type == TooltipType::Mod
@@ -679,10 +661,7 @@ pub fn provider_for(item: &str, default_row: i32) -> Option<ProviderSpec> {
             can_use_loot_tables: false,
         });
     }
-    if let Some((_, inv_size, row)) = INVENTORY_PROVIDERS
-        .iter()
-        .find(|(id, _, _)| *id == item)
-    {
+    if let Some((_, inv_size, row)) = INVENTORY_PROVIDERS.iter().find(|(id, _, _)| *id == item) {
         return Some(ProviderSpec {
             kind: Kind::Inventory,
             inv_size: *inv_size,
@@ -713,7 +692,11 @@ pub fn bundle_max_row_size(default_row: i32) -> i32 {
 
 /// `BasePreviewRenderer.setPreview`'s row-size resolution: the provider's row
 /// size, else the configured default, else 9.
-pub fn resolve_row_sizes(provider_max_row: i32, provider_compact_row: i32, default_row: i32) -> (i32, i32) {
+pub fn resolve_row_sizes(
+    provider_max_row: i32,
+    provider_compact_row: i32,
+    default_row: i32,
+) -> (i32, i32) {
     let mut compact = provider_compact_row;
     if compact <= 0 {
         compact = default_row;
@@ -742,7 +725,11 @@ pub fn theme_for(provider: ProviderSpec, config: &Config) -> Theme {
 
 /// `BasePreviewRenderer.getInvSize` of `ModPreviewRenderer`: the compact
 /// entries, or every slot of the provider.
-pub fn mod_inv_size(provider: ProviderSpec, preview_type: PreviewType, compact_entries: usize) -> i32 {
+pub fn mod_inv_size(
+    provider: ProviderSpec,
+    preview_type: PreviewType,
+    compact_entries: usize,
+) -> i32 {
     if preview_type == PreviewType::Compact {
         (compact_entries as i32).max(1)
     } else {
@@ -793,8 +780,11 @@ pub fn layout(
     last_non_empty: Option<usize>,
 ) -> Layout {
     let theme = theme_for(spec, config);
-    let (row_size, compact_row_size) =
-        resolve_row_sizes(spec.row_size, spec.compact_row_size, config.default_max_row_size());
+    let (row_size, compact_row_size) = resolve_row_sizes(
+        spec.row_size,
+        spec.compact_row_size,
+        config.default_max_row_size(),
+    );
     let row_base = if preview_type == PreviewType::Compact {
         compact_row_size
     } else {
@@ -1151,21 +1141,6 @@ mod tests {
     }
 
     #[test]
-    fn lock_hint_needs_the_preview_and_the_lock_key_released() {
-        assert_eq!(
-            lock_key_hint(true, false, true, "Left Control", "lock tooltip"),
-            Some(vec![
-                HintSegment::gold("Left Control".into()),
-                HintSegment::gold(": ".into()),
-                HintSegment::white("lock tooltip".into()),
-            ])
-        );
-        assert!(lock_key_hint(false, false, true, "C", "l").is_none());
-        assert!(lock_key_hint(true, true, true, "C", "l").is_none());
-        assert!(lock_key_hint(true, false, false, "C", "l").is_none());
-    }
-
-    #[test]
     fn window_sizes_match_the_renderers() {
         // 27 slots, 9 per row: 14 + 9*18 = 176 wide, 14 + 3*18 = 68 tall.
         assert_eq!(mod_window_size(9, 27), (176, 68));
@@ -1228,7 +1203,6 @@ mod tests {
         assert_eq!(theme_for(chest, &config), Theme::Vanilla);
     }
 
-
     #[test]
     fn layout_matches_both_renderers() {
         let config = Config::default();
@@ -1281,9 +1255,7 @@ mod tests {
     /// when its preview replaces the tooltip: five stacks, then "and N more...".
     #[test]
     fn vanilla_container_lines_list_five_then_the_rest() {
-        let slots: Vec<(i32, String)> = (0..7)
-            .map(|i| (i + 1, format!("Item {i}")))
-            .collect();
+        let slots: Vec<(i32, String)> = (0..7).map(|i| (i + 1, format!("Item {i}"))).collect();
         let lines = vanilla_container_lines(&slots, "%s x %s", "and %s more...");
         assert_eq!(
             lines,

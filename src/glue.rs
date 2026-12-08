@@ -15,11 +15,10 @@ use mod_api::{
 };
 
 use crate::config::{
-    self, BundleTheme, CompactPreviewOrder, Config, ItemStackMergingStrategy, LootTableInfoType,
-    Theme, TooltipType, KEY_OPTION_KEYS,
+    self, BundleTheme, CompactPreviewOrder, Config, ItemStackMergingStrategy, KEY_OPTION_KEYS,
+    LootTableInfoType, Theme, TooltipType,
 };
 use crate::logic::{self, Kind, PreviewType, ProviderSpec, Stack};
-
 
 /// `ChatFormatting.GRAY`, as `rgba` packs it.
 const GRAY: u32 = 0xFFAA_AAAA;
@@ -34,9 +33,8 @@ const VANILLA_SLOT_FALLBACK: u32 = 0x8B8B8B8B;
 /// embedded in the mod and registered as a runtime sprite under the name the
 /// renderer draws it by (`ModPreviewRenderer.DEFAULT_TEXTURE_LIGHT`).
 const WINDOW_TEXTURE: &str = "shulkerboxtooltip:gui/shulker_box_tooltip";
-const WINDOW_TEXTURE_PNG: &[u8] = include_bytes!(
-    "../assets/shulkerboxtooltip/textures/gui/sprites/shulker_box_tooltip.png"
-);
+const WINDOW_TEXTURE_PNG: &[u8] =
+    include_bytes!("../assets/shulkerboxtooltip/textures/gui/sprites/shulker_box_tooltip.png");
 /// `shulker_box_tooltip.png` is 32 by 32 with a seven-pixel border, as its
 /// `.mcmeta`'s `gui.scaling` says (`border`: 7, `stretch_inner`: false).
 const WINDOW_TEXTURE_SIZE: f32 = 32.0;
@@ -48,7 +46,9 @@ const VANILLA_SLOT_SPRITE: &str = "minecraft:container/bundle/slot_background";
 
 /// The mod.
 #[derive(Default)]
-pub struct Mod;
+pub struct Mod {
+    screen: std::sync::Mutex<crate::settings_screen::ScreenState>,
+}
 
 /// The part attached to one container item; it knows its own item id.
 #[derive(Clone)]
@@ -133,10 +133,11 @@ fn config(host: &dyn ClientHost) -> Config {
         2 => BundleTheme::ShulkerBoxTooltip,
         _ => BundleTheme::Vanilla,
     };
-    config.preview.short_item_counts =
-        toggle("preview.short_item_counts", config.preview.short_item_counts);
-    config.tooltip.show_key_hints =
-        toggle("tooltip.show_key_hints", config.tooltip.show_key_hints);
+    config.preview.short_item_counts = toggle(
+        "preview.short_item_counts",
+        config.preview.short_item_counts,
+    );
+    config.tooltip.show_key_hints = toggle("tooltip.show_key_hints", config.tooltip.show_key_hints);
     config.tooltip.tooltip_type = match choice("tooltip.type", 1) {
         0 => TooltipType::Vanilla,
         2 => TooltipType::None,
@@ -150,7 +151,6 @@ fn config(host: &dyn ClientHost) -> Config {
     config.colors.colored_preview = toggle("colors.colored_preview", config.colors.colored_preview);
     config.controls.preview_key = key_of("controls.preview_key", 0);
     config.controls.full_preview_key = key_of("controls.full_preview_key", 1);
-    config.controls.lock_tooltip_key = key_of("controls.lock_tooltip_key", 2);
 
     // The original's `GreaterThanZero` guard on the row size.
     if config.preview.default_max_row_size < 1 {
@@ -210,7 +210,6 @@ fn slot_from_nbt(host: &dyn ClientHost, item: &Compound) -> Option<Slot> {
     })
 }
 
-
 /// One entry of an NBT compound, by name.
 fn nbt_get<'a>(map: &'a Compound, key: &str) -> Option<&'a mod_api::Tag> {
     for (name, value) in map {
@@ -238,7 +237,11 @@ fn stack_list<'a>(map: &'a Compound, key: &str) -> Option<Vec<&'a Compound>> {
 
 /// `BlockEntityPreviewProvider.getInventory` for the item's own component: the
 /// slots, empty ones included, padded to the provider's size.
-fn container_slots(host: &dyn ClientHost, stack: &ItemStack, size: usize) -> Option<Vec<Option<Slot>>> {
+fn container_slots(
+    host: &dyn ClientHost,
+    stack: &ItemStack,
+    size: usize,
+) -> Option<Vec<Option<Slot>>> {
     let components = stack.components()?;
     let patch = components.as_nbt();
     let mut slots: Vec<Option<Slot>> = (0..size).map(|_| None).collect();
@@ -306,9 +309,9 @@ fn contents(host: &dyn ClientHost, stack: &ItemStack, spec: ProviderSpec) -> Con
     let (slots, has_container_component) = match spec.kind {
         Kind::Bundle => (bundle_slots(host, stack), stack.components().is_some()),
         _ => {
-            let has = stack
-                .components()
-                .is_some_and(|components| nbt_get(components.as_nbt(), "minecraft:container").is_some());
+            let has = stack.components().is_some_and(|components| {
+                nbt_get(components.as_nbt(), "minecraft:container").is_some()
+            });
             (
                 container_slots(host, stack, spec.inv_size.max(1) as usize),
                 has,
@@ -317,9 +320,9 @@ fn contents(host: &dyn ClientHost, stack: &ItemStack, spec: ProviderSpec) -> Con
     };
     let slots = slots.unwrap_or_default();
     let non_empty = slots.iter().filter(|slot| slot.is_some()).count();
-    let has_loot_table = stack
-        .components()
-        .is_some_and(|components| nbt_get(components.as_nbt(), "minecraft:container_loot").is_some());
+    let has_loot_table = stack.components().is_some_and(|components| {
+        nbt_get(components.as_nbt(), "minecraft:container_loot").is_some()
+    });
     Contents {
         slots,
         non_empty,
@@ -372,7 +375,6 @@ impl Mod {
         let lang = |key: &str| host.translate(key).unwrap_or_else(|| key.to_owned());
         let preview_key = Self::key_name(host, &config.controls.preview_key);
         let full_key = Self::key_name(host, &config.controls.full_preview_key);
-        let lock_key = Self::key_name(host, &config.controls.lock_tooltip_key);
 
         let mut lines = Vec::new();
         if let Some(segments) = logic::preview_key_hint(
@@ -387,17 +389,6 @@ impl Mod {
                 _ => "shulkerboxtooltip.hint.compact",
             }),
             &lang("shulkerboxtooltip.hint.full"),
-        ) {
-            lines.push(Self::segments_line(segments));
-        }
-        if let Some(segments) = logic::lock_key_hint(
-            requested,
-            host.is_key_down(&config.controls.lock_tooltip_key),
-            // The original only hints the lock key while a container screen can
-            // capture it; Horizon's tooltips are the same kind of screen.
-            true,
-            &lock_key,
-            &lang("shulkerboxtooltip.hint.lock"),
         ) {
             lines.push(Self::segments_line(segments));
         }
@@ -419,6 +410,49 @@ impl Mod {
 
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
+    fn input_key(&self, host: &mut dyn ClientHost, event: &mut mod_api::InputKeyEvent<'_>) {
+        if event.action == mod_api::KeyAction::Press
+            && event.key == "key.keyboard.f8"
+            && host.playing()
+        {
+            *self.screen.lock().unwrap() = Default::default();
+            host.mod_screen_open(crate::settings_screen::MOD_ID);
+        }
+    }
+
+    fn screen_render_post(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut mod_api::ScreenRenderPostEvent<'_>,
+    ) {
+        if host.mod_screen() == Some(crate::settings_screen::MOD_ID) {
+            self.screen
+                .lock()
+                .unwrap()
+                .draw(host, event.draw, event.screen.mouse);
+        }
+    }
+
+    fn screen_mouse_button_pressed_pre(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut mod_api::ScreenMouseButtonPressedPreEvent<'_>,
+    ) -> mod_api::Flow {
+        if host.mod_screen() != Some(crate::settings_screen::MOD_ID) {
+            return mod_api::Flow::Continue;
+        }
+        let handled = self
+            .screen
+            .lock()
+            .unwrap()
+            .click(host, event.screen.mouse, event.button);
+        if handled {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+
     fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
         for setting in config::SETTINGS {
             // Every default is the original's own (`Configuration`), because the
@@ -460,12 +494,9 @@ impl Hooks for Mod {
         }
         keys.push(logic::WindowColorKey::Generic);
         for key in keys {
-            let setting = SettingSpec::color(
-                key.setting_key(),
-                key.label_key(),
-                key.default_rgb() as u32,
-            )
-            .tooltip("shulkerboxtooltip.config.option.colors.color.tooltip");
+            let setting =
+                SettingSpec::color(key.setting_key(), key.label_key(), key.default_rgb() as u32)
+                    .tooltip("shulkerboxtooltip.config.option.colors.color.tooltip");
             let _ = r.register_setting(setting);
         }
 
@@ -519,12 +550,9 @@ impl Hooks for Mod {
         }
         // A loot table hides the preview (`canUseLootTables`), so vanilla's own
         // lines are all the player has left.
-        let has_loot_table = event
-            .stack
-            .components()
-            .is_some_and(|components| {
-                nbt_get(components.as_nbt(), "minecraft:container_loot").is_some()
-            });
+        let has_loot_table = event.stack.components().is_some_and(|components| {
+            nbt_get(components.as_nbt(), "minecraft:container_loot").is_some()
+        });
         if has_loot_table {
             return;
         }
@@ -670,14 +698,24 @@ fn draw_window(draw: &mut dyn DrawContext, origin: [f32; 2], rect: (i32, i32), c
 
     // `stretch_inner` is false: the edges and the centre repeat their 18 px
     // tile, the last row and column cut.
-    tile_sprite(draw, [border, 0.0, inner, border], [x + border, y, iw, border], tint);
+    tile_sprite(
+        draw,
+        [border, 0.0, inner, border],
+        [x + border, y, iw, border],
+        tint,
+    );
     tile_sprite(
         draw,
         [border, tex - border, inner, border],
         [x + border, y + h - border, iw, border],
         tint,
     );
-    tile_sprite(draw, [0.0, border, border, inner], [x, y + border, border, ih], tint);
+    tile_sprite(
+        draw,
+        [0.0, border, border, inner],
+        [x, y + border, border, ih],
+        tint,
+    );
     tile_sprite(
         draw,
         [tex - border, border, border, inner],
@@ -694,12 +732,7 @@ fn draw_window(draw: &mut dyn DrawContext, origin: [f32; 2], rect: (i32, i32), c
 
 /// `blitTiledSprite`: the region `src` of the window texture, in its own
 /// pixels, repeated across `dst` from its top left.
-fn tile_sprite(
-    draw: &mut dyn DrawContext,
-    src: [f32; 4],
-    dst: [f32; 4],
-    tint: Option<u32>,
-) {
+fn tile_sprite(draw: &mut dyn DrawContext, src: [f32; 4], dst: [f32; 4], tint: Option<u32>) {
     let [sx, sy, sw, sh] = src;
     let [dx, dy, dw, dh] = dst;
     if sw <= 0.0 || sh <= 0.0 || dw <= 0.0 || dh <= 0.0 {
@@ -711,12 +744,7 @@ fn tile_sprite(
         let mut x = 0.0;
         while x < dw {
             let w = sw.min(dw - x);
-            draw.sprite(
-                WINDOW_TEXTURE,
-                [sx, sy, w, h],
-                [dx + x, dy + y, w, h],
-                tint,
-            );
+            draw.sprite(WINDOW_TEXTURE, [sx, sy, w, h], [dx + x, dy + y, w, h], tint);
             x += sw;
         }
         y += sh;
@@ -791,8 +819,11 @@ fn add_tooltip_lines(part: &ContainerPart, host: &dyn ClientHost, event: &mut To
                     )),
                     LootTableInfoType::Advanced => {
                         event.lines.push((
-                            Text::translate("shulkerboxtooltip.hint.loot_table.advanced", Vec::new())
-                                .append(Text::literal(": ")),
+                            Text::translate(
+                                "shulkerboxtooltip.hint.loot_table.advanced",
+                                Vec::new(),
+                            )
+                            .append(Text::literal(": ")),
                             OWN_COLOR,
                         ));
                         let loot = loot_table_id(event.stack).unwrap_or_default();
@@ -832,7 +863,8 @@ fn gray() -> TextStyle {
 /// `container_loot`'s table id, for the advanced loot line.
 fn loot_table_id(stack: &ItemStack) -> Option<String> {
     let components = stack.components()?;
-    let mod_api::Tag::Compound(loot) = nbt_get(components.as_nbt(), "minecraft:container_loot")? else {
+    let mod_api::Tag::Compound(loot) = nbt_get(components.as_nbt(), "minecraft:container_loot")?
+    else {
         return None;
     };
     match nbt_get(loot, "loot_table").or_else(|| nbt_get(loot, "lootTable")) {
@@ -870,7 +902,9 @@ impl ItemPart for ContainerPart {
             inv_size,
             size,
         } = preview.layout;
-        let Preview { contents, merged, .. } = &preview;
+        let Preview {
+            contents, merged, ..
+        } = &preview;
         let [x, y] = event.origin;
         let short = config.short_item_counts();
 

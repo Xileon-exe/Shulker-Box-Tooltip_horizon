@@ -41,12 +41,13 @@ this port stands. Read it before trusting a feature.
 
 ## Settings
 
-Horizon's mod page (API 0.2) draws one row per registered setting, in
-registration order, and has no heading, group or collapsing: a `SettingSpec`
-carries a key, a label, a hover text and a kind, nothing else. The order below
-is therefore the screen's only structure: four runs, the settings a player
-changes most first, the 35 window colours last. `Colors > Colored Preview
-Window` sits immediately before the colours it switches off.
+Press **F8 in a world** to open the mod's settings screen. Its Preview,
+Controls, Tooltip and Colors tabs use the original translations in all 17
+packaged languages. Hover over a row for its explanation. Left click moves
+forward through a choice, right click moves backward; the Colors tab has pages
+and cycles through the 16 dye colours. Escape closes the screen. Changes use
+the same registered settings and take effect immediately. The original
+Options > Mods page remains available, including its full colour picker.
 
 | Run | Setting | Default |
 |---|---|---|
@@ -59,7 +60,6 @@ Window` sits immediately before the colours it switches off.
 | Preview | Abbreviate large item counts | on |
 | Keys | Open Stack Preview | Left Shift |
 | Keys | Open Stack Full Preview | Left Alt |
-| Keys | Lock Tooltip | Left Ctrl |
 | Keys | Show Key Hints | on |
 | Tooltip | Tooltip Type | Modded |
 | Tooltip | Loot Table Info Type | Hide |
@@ -86,8 +86,9 @@ The mod builds against a Horizon game checkout, the way the game's own wasm
 examples do: `horizon-mod-api` is a path into that tree.
 
 ```sh
-git clone https://gitlab.com/horizon-rust/horizon.git horizon
+git clone https://github.com/Xileon-exe/horizon.git horizon
 cd horizon
+git checkout f1bb66f353cf67f2aa4665293fc75c8d91186fc7
 rustup toolchain install 1.99.1 --profile minimal --component rust-src
 cargo install --locked --path crates/cargo-horizon-mod --root "$HOME/.cargo"
 
