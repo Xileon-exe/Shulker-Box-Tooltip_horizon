@@ -40,6 +40,7 @@ express it), **out of scope** (belongs to the Java ecosystem, not the game).
 | 31 | Config GUI (categories, colour picker, undo, reset, restart prompts) | `impl/config/gui/*` | blocked | Horizon draws a mod's page from its `SettingSpec`s: the widgets, the labels and the hover text come from the game, and API 0.2 has no category, sub-heading, group, collapsing or explicit order — only registration order. The port's four runs are therefore just the order of `config::SETTINGS`. The colour button cycles the 16 dye colours; there is no RGB picker, undo or reset. |
 | 32 | Bundle mouse actions (scroll to change the shown item) | `BundleMouseActionsMixin` | blocked | No scroll-over-tooltip hook. |
 | 33 | Preview key state, tooltip lock state, listeners on every key press | `KeyboardHandlerMixin`, `AbstractContainerScreenMixin` | approximated | Replaced by a live key read (`ClientHost::is_key_down`) at tooltip time; the lock is not reproduced (row 10). |
+| 34 | The settings screen's own key (F8) | port-only (0.1.4 hard-coded it) | ported | Since 0.1.6 a real binding registered with `Registrar::register_key_mapping`, listed on Options > Controls as "Shulker Box Tooltip: open settings" with F8 as its default, rebindable and conflict-checked by the game, read back with `ClientHost::mod_key` and opened with `ClientHost::consume_click`. See "The settings key (0.1.6)". |
 
 ## In-game fixes (0.1.3)
 
@@ -69,31 +70,83 @@ of blocks kept its list. It now names each stack with `ClientHost::hover_name`
 drops anything while a preview is shown for the hovered stack (`should_display`
 and the preview type, as `tooltip_component` asks them).
 
-## Settings screen (0.1.2)
+## The settings key (0.1.6)
 
-Horizon's page keeps the settings "in registration order" (`NativePage`), so
-`config::SETTINGS` is ordered in four runs: preview (7), keys (4), tooltip and
-theme (4), colours (the `Colored Preview Window` switch followed by the 35
-colour rows). `config::tests::the_page_reads_in_four_runs` locks that order.
+Horizon's mod API does let a client mod register a real key binding, so the
+port now uses one instead of the `key.keyboard.f8` test that 0.1.4 and 0.1.5
+had in `Hooks::input_key`. SDK commit `f1bb66f`, the files and symbols:
 
-No shipped row was removed: the 16 named settings are each read in
+| What | Where |
+|---|---|
+| The registration | `Registrar::register_key_mapping(KeyRegistration)`, declared by `trait KeyMappingsRegistrar` in `crates/horizon-mod-vocab/src/parts/key_mappings.rs` and implemented on `PartRegistrar` in `crates/horizon-mod-api/src/parts/key_mappings.rs`; `fn key_mappings()` returns the retained declarations for the client's Controls page |
+| The entry | `struct KeyRegistration` (`id`, `label`, `key`, `modifiers`, `category`, `context`), `crates/horizon-mod-vocab/src/client/key_mapping.rs`, re-exported at `mod_api::KeyRegistration` by `crates/horizon-mod-vocab/src/exports/key_mapping.rs` |
+| Conflicts | `enum KeyConflictContext { Universal, InGame, Gui }` and `KeyConflictContext::conflicts`, same file: the game compares vanilla and mod bindings by context and modifiers, excluding unbound and both-default pairs |
+| Reading it back | `ClientHost::mod_key(mod_id, id) -> Option<(String, ClientModifiers)>` and `ClientHost::consume_click(mod_id, id) -> bool` (`ClientInputClientHost`), `crates/horizon-mod-vocab/src/host/client_input.rs` |
+| The press | `crates/horizon-client/src/game/modding/native_key_mappings.rs`: a mod mapping is a plain `KeyMapping` bound from the player's saved binding in `horizon-mods.txt`, and `Game::key_input` counts the press (`KeyMapping.set`/`click`) **before** `input_key` fires, which is why the port polls `consume_click` there |
+| The docs | `crates/horizon-mod-vocab/src/hooks/notes.rs`, the bullet on `RegisterKeyMappingsEvent` (`Registrar::register_key_mapping(KeyRegistration::new("zoom", "key.keyboard.z")…)`), and `crates/horizon-mod-vocab/src/client/key_mapping.rs`'s own doc comment |
+
+The manifest needs no new capability: `horizon-mod.toml` keeps
+`capabilities = ["registries"]`, and the key tables are `parts`, not
+capabilities. `crates/horizon-mod-vocab/src/hooks/input_key.rs` and
+`key_mapping_pre.rs` stay the raw-input and pre-gameplay hooks; they are not
+how a rebindable action is declared.
+
+The port registers `KeyRegistration::new("open_settings", "key.keyboard.f8")`,
+labelled `key.shulkerboxtooltip.open_settings` ("Shulker Box Tooltip: open
+settings", French "Shulker Box Tooltip : ouvrir les réglages") with
+`KeyConflictContext::InGame`, opens the screen on `consume_click`, and shows
+`mod_key`'s answer in the screen's title row. If the API had offered no such
+registration, the only real alternative would have been the old raw `input_key`
+test on a fixed key — no Controls entry, no rebind, no conflict check.
+
+## Settings screen (0.1.4, reworked in 0.1.6)
+
+Horizon's own page keeps a mod's settings "in registration order"
+(`NativePage`), so `config::SETTINGS` is ordered in runs: preview, keys,
+tooltip and theme, then the `Colored Preview Window` switch before the 35
+colour rows. `config::tests::the_page_reads_in_four_runs` locks that order, and
+that page is still available.
+
+The mod's own screen (`src/settings_screen.rs`) draws four tabs over the same
+*registered* settings, not copies: every row writes through
+`ClientHost::set_setting`, so both pages agree. Since 0.1.6 each tab is a list
+of collapsible sections (`settings_screen::SECTIONS`): the first starts open,
+the others closed. A title is a header row with ▶/▼ and toggles on click,
+Left/Right, Enter or Space; the wheel and Up/Down scroll, Tab jumps to the next
+title, and the focused row is marked. A section's rows are the settings it
+names, in `config::SETTINGS` order, then the colours it owns (0..17 the shulker
+box and its 16 dyes, 17..34 the bundle and its 16 dyes, 34..35 the generic
+container), so folding a section hides rows without moving a setting, without
+changing one, and without dropping a colour. `settings_screen::tests` check
+that every setting and all 35 colours are on exactly one section, and that only
+a tab's first section starts open.
+
+No shipped row was removed: the 15 named settings are each read in
 `src/glue.rs`, and each of the 35 colours is read by `Mod::window_color` for its
-own item class (`logic::window_color_key`), whatever the defaults. A row the
+own item class (`logic::window_color_key`), whatever the defaults. The
+README's "16 options" was a miscount; the table there lists 15. A row the
 original had but this port cannot honour stays unshipped instead (rows 17, 24,
 27 and 30), so nothing on the page is inert.
 
 ## Verification
 
-- **Ported logic**: `cargo test` in the game checkout, 24 cases on `src/logic.rs`,
-  `src/config.rs` and the name lookup in `src/glue.rs`, with the values taken from
-  the original's Java (0.1.3 adds `java_format`, `vanilla_container_lines` and the
-  registered-defaults case; 0.1.5 adds the block-key name case).
+- **Ported logic**: `cargo test` in the game checkout, 28 cases on `src/logic.rs`,
+  `src/config.rs`, `src/settings_screen.rs` and the name lookup in `src/glue.rs`,
+  with the values taken from the original's Java (0.1.3 adds `java_format`,
+  `vanilla_container_lines` and the registered-defaults case; 0.1.5 adds the
+  block-key name case; 0.1.6 adds the four section cases that hold every setting
+  and all 35 colours to exactly one section and only a tab's first one open).
+  `cargo fmt --check` passes.
 - **Glue**: `src/glue.rs` compiles against the checkout's `horizon-mod-api`,
   `cargo horizon-mod build --wasm` packs
-  `target/horizon-mod/shulkerboxtooltip.hmod`, and 0.1.5 ran
-  `cargo horizon-mod check` on it: `shulkerboxtooltip 0.1.5 (mod, API 0.2,
-  client)`, 3042961 bytes, unsigned. For 0.1.2 the command fetched the signed SDK
-  release of the pinned build, which does not exist for this nightly (HTTP 404).
+  `target/horizon-mod/shulkerboxtooltip.hmod`, and 0.1.6 ran
+  `cargo horizon-mod check target/horizon-mod/shulkerboxtooltip.hmod` on it:
+  `shulkerboxtooltip 0.1.6 (mod, API 0.2, client)`, 3007402 bytes, SHA-256
+  `3d0adfa57f0ab653f6dcec80906a0c3974d2b86651796de9b5b40ddf57cba3d7`,
+  unsigned, reported as WebAssembly code. The argument-less form of the command
+  fetches the signed SDK release of the pinned build, which does not exist for
+  this nightly (HTTP 404, as for 0.1.2); the file form runs the same registry
+  checks without it.
 - **Not run**: the game. No Horizon client on the build machine, so nothing here
   was seen in game, before or after 0.1.3. First things to look at in game: the
   nine-slice window texture and its tint, item decorations over the window, the
