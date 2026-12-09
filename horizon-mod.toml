@@ -1,0 +1,18 @@
+id = "shulkerboxtooltip"
+name = "Shulker Box Tooltip"
+version = "0.1.7"
+description = "What's in my shulker box?"
+authors = ["Léo (Xileon-exe)"]
+license = "MIT"
+credits = "A port of Shulker Box Tooltip 5.4.1 by MisterPeModder (MIT), https://github.com/MisterPeModder/ShulkerBoxTooltip, for Horizon build f1bb66f."
+homepage = "https://github.com/MisterPeModder/ShulkerBoxTooltip"
+issues = "https://github.com/MisterPeModder/ShulkerBoxTooltip/issues"
+# A wasm mod built to mod.wasm by `cargo horizon-mod build --wasm`.
+api = "0.2"
+# A tooltip and key-hint mod: it never touches the world, so it is client-only.
+side = "client"
+capabilities = ["registries"]
+
+[wasm]
+sha512 = "4fb3a6137421a836502a20dafde838fb73657ca71c894cb59a3f647327a18cbdcb54155b6765a4a149f98b0a0c1742f870c96c8c50e6ca460c73ae02221f2e3e"
+toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"
