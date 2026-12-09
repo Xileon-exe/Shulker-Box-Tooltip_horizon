@@ -97,5 +97,17 @@
   "shulkerboxtooltip.hint.lock": "lock tooltip",
   "shulkerboxtooltip.hint.loot_table": "Has loot table",
   "shulkerboxtooltip.hint.loot_table.advanced": "Loot Table",
-  "shulkerboxtooltip.hint.sorted": "view sorted contents"
+  "shulkerboxtooltip.hint.sorted": "view sorted contents",
+  "key.shulkerboxtooltip.open_settings": "Shulker Box Tooltip: open settings",
+  "shulkerboxtooltip.config.open_key": "Open:",
+  "shulkerboxtooltip.config.section.preview.display": "Display",
+  "shulkerboxtooltip.config.section.preview.layout": "Compact layout",
+  "shulkerboxtooltip.config.section.controls.keys": "Preview keys",
+  "shulkerboxtooltip.config.section.controls.hints": "Key hints",
+  "shulkerboxtooltip.config.section.tooltip.content": "Tooltip content",
+  "shulkerboxtooltip.config.section.tooltip.look": "Window and themes",
+  "shulkerboxtooltip.config.section.colors.window": "Coloured window",
+  "shulkerboxtooltip.config.section.colors.shulker": "Shulker boxes",
+  "shulkerboxtooltip.config.section.colors.bundle": "Bundles",
+  "shulkerboxtooltip.config.section.colors.other": "Other containers"
 }

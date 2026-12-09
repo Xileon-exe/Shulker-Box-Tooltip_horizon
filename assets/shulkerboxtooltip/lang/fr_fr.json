@@ -97,5 +97,17 @@
   "shulkerboxtooltip.hint.lock": "vérouiller l'infobulle",
   "shulkerboxtooltip.hint.loot_table": "Possède une table de butin",
   "shulkerboxtooltip.hint.loot_table.advanced": "Table de butin",
-  "shulkerboxtooltip.hint.sorted": "voir le contenu trié"
+  "shulkerboxtooltip.hint.sorted": "voir le contenu trié",
+  "key.shulkerboxtooltip.open_settings": "Shulker Box Tooltip : ouvrir les réglages",
+  "shulkerboxtooltip.config.open_key": "Ouvrir :",
+  "shulkerboxtooltip.config.section.preview.display": "Affichage",
+  "shulkerboxtooltip.config.section.preview.layout": "Disposition compacte",
+  "shulkerboxtooltip.config.section.controls.keys": "Touches de prévisualisation",
+  "shulkerboxtooltip.config.section.controls.hints": "Indications de touches",
+  "shulkerboxtooltip.config.section.tooltip.content": "Contenu de l'infobulle",
+  "shulkerboxtooltip.config.section.tooltip.look": "Fenêtre et thèmes",
+  "shulkerboxtooltip.config.section.colors.window": "Fenêtre colorée",
+  "shulkerboxtooltip.config.section.colors.shulker": "Boîtes de Shulker",
+  "shulkerboxtooltip.config.section.colors.bundle": "Sacs",
+  "shulkerboxtooltip.config.section.colors.other": "Autres conteneurs"
 }
