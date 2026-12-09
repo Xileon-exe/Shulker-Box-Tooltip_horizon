@@ -19,7 +19,7 @@ against Horizon's mod API and built to WebAssembly.
 | Settings, defaults, hover explanations, 17 languages | Ported: 16 options, every default from the original |
 | Horizon glue (`src/glue.rs`) | Compiles against the game checkout's own `horizon-mod-api` |
 | `.hmod` | Built with `cargo horizon-mod build --wasm` against a Horizon checkout |
-| In game | **Not run**: no Horizon client on the build machine. 0.1.3 fixes the three defects reported from the game (missing window background, non-compact defaults, vanilla container list under the preview); see `PARITY.md`, "In-game fixes" |
+| In game | **Not run**: no Horizon client on the build machine. 0.1.3 fixes the three defects reported from the game (missing window background, non-compact defaults, vanilla container list under the preview), and 0.1.5 finishes the third: the drop now names each stack as the game does, so a box of blocks no longer keeps its vanilla list; see `PARITY.md`, "In-game fixes" |
 
 `PARITY.md` is the ledger: one row per behaviour of the original 5.4.1 and where
 this port stands. Read it before trusting a feature.
@@ -130,6 +130,29 @@ no game and no GPU:
 cd horizon/shulkerboxtooltip
 cargo test
 ```
+
+## Changelog
+
+### 0.1.5
+
+- The vanilla container list no longer stays on screen under the preview. Horizon
+  names a listed stack by its hover name (`block.<id>` for a block item); the port
+  looked `item.<id>` up alone, so no line matched and the list stayed. It now reads
+  `ClientHost::hover_name` and drops the lines only while a window is shown (a
+  container with something in it, no loot table), for every container the mod
+  previews.
+- A stack inside a box with its own custom name has its line dropped too, since
+  the hover name is the custom name.
+
+### 0.1.4
+
+- In-game settings screen on F8 (Preview, Controls, Tooltip, Colors) over the
+  existing registered settings and all 17 languages.
+
+### 0.1.3
+
+- Nine-slice window texture embedded in the package, the original's defaults,
+  and the vanilla container list dropped under the preview.
 
 ## Licence
 
