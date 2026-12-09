@@ -410,13 +410,54 @@ impl Mod {
 
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
+    /// The registered Controls binding, not a fixed key: `consume_click` reads
+    /// whatever the player bound to it, so a rebound key opens the screen and
+    /// F8 stops doing so. The game counts the click before this hook fires.
     fn input_key(&self, host: &mut dyn ClientHost, event: &mut mod_api::InputKeyEvent<'_>) {
-        if event.action == mod_api::KeyAction::Press
-            && event.key == "key.keyboard.f8"
-            && host.playing()
-        {
+        if event.action == mod_api::KeyAction::Release || !host.playing() {
+            return;
+        }
+        if host.consume_click(
+            crate::settings_screen::MOD_ID,
+            crate::settings_screen::KEY_OPEN,
+        ) {
             *self.screen.lock().unwrap() = Default::default();
             host.mod_screen_open(crate::settings_screen::MOD_ID);
+        }
+    }
+
+    /// The wheel over the settings screen scrolls its rows.
+    fn screen_mouse_scrolled_pre(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut mod_api::ScreenMouseScrolledPreEvent<'_>,
+    ) -> mod_api::Flow {
+        if host.mod_screen() != Some(crate::settings_screen::MOD_ID) {
+            return mod_api::Flow::Continue;
+        }
+        let moved = self.screen.lock().unwrap().wheel(event.scroll[1] as f32);
+        if moved {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+
+    /// Up, Down, Tab, Left, Right, Enter and Space act on the focused row;
+    /// Escape is left to the game, which closes the screen.
+    fn screen_key_pressed_pre(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut mod_api::ScreenKeyPressedPreEvent<'_>,
+    ) -> mod_api::Flow {
+        if host.mod_screen() != Some(crate::settings_screen::MOD_ID) {
+            return mod_api::Flow::Continue;
+        }
+        let handled = self.screen.lock().unwrap().key(host, event.key);
+        if handled {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
         }
     }
 
@@ -454,6 +495,18 @@ impl Hooks for Mod {
     }
 
     fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
+        // The screen's own key, registered like the game's: Options > Controls
+        // lists it under this mod's name and keeps the player's binding and
+        // reset by mod id, with the same conflict checks as every other key.
+        r.register_key_mapping(
+            mod_api::KeyRegistration::new(
+                crate::settings_screen::KEY_OPEN,
+                crate::settings_screen::KEY_OPEN_DEFAULT,
+            )
+            .label("key.shulkerboxtooltip.open_settings")
+            .context(mod_api::KeyConflictContext::InGame),
+        );
+
         for setting in config::SETTINGS {
             // Every default is the original's own (`Configuration`), because the
             // game writes these into a fresh installation's config file.
