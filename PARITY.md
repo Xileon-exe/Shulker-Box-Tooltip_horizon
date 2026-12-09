@@ -19,7 +19,7 @@ express it), **out of scope** (belongs to the Java ecosystem, not the game).
 | 10 | Lock key hint (`Ctrl: lock tooltip`) | `getLockKeyTooltipHint` | approximated | Hint logic ported and tested (`logic::lock_key_hint`). The lock itself (keeping the tooltip open) has no Horizon hook, so holding Ctrl only hides the hint. |
 | 11 | Preview mode resolution: `swapModes`, `alwaysOn`, providers without a full mode | `getCurrentPreviewType` | ported | `logic::current_preview_type`, tested. |
 | 12 | Tooltip line `Contains N stack(s)` / `Empty` | `BlockEntityPreviewProvider.getItemListTooltip` | ported | `logic::container_line_key` with the game's own `container.shulkerbox.contains`/`.empty` keys; shown when the preview is not in full mode, as in the original. |
-| 13 | `tooltip.type`: `VANILLA`, `MOD`, `NONE` | `TooltipCategory` | approximated | `MOD` adds the line and hints, `NONE` adds nothing, `VANILLA` leaves the lines to the game. The preview window is drawn in all three, as the original's `ItemPart` list is not gated on this setting. The original also cancels vanilla's container list for both `MOD` and `NONE` (`ItemContainerContentsMixin`); Horizon cannot cancel one component's lines, so since 0.1.3 `Hooks::item_tooltip` removes exactly the lines `ItemContainerContents.addToTooltip` builds (`logic::vanilla_container_lines`), and only while a preview is actually shown. A stack inside the box with its own custom name keeps its vanilla line, which the port cannot reproduce. |
+| 13 | `tooltip.type`: `VANILLA`, `MOD`, `NONE` | `TooltipCategory` | approximated | `MOD` adds the line and hints, `NONE` adds nothing, `VANILLA` leaves the lines to the game. The preview window is drawn in all three, as the original's `ItemPart` list is not gated on this setting. The original also cancels vanilla's container list for both `MOD` and `NONE` (`ItemContainerContentsMixin`); Horizon cannot cancel one component's lines, so since 0.1.3 `Hooks::item_tooltip` removes exactly the lines `ItemContainerContents.addToTooltip` builds (`logic::vanilla_container_lines`), and only while a preview is actually shown. 0.1.5 names each listed stack with `ClientHost::hover_name` (`getHoverName`: the custom name, else the item's name in the client's language, which covers a block item's `block.<id>` key) and gates the drop on the preview's own conditions (a shown preview, a non-empty container, no loot table); before that the lookup was `item.<id>` alone, so a box of blocks kept its list. |
 | 14 | Loot table info `HIDE`/`SIMPLE`/`ADVANCED` | `ShulkerBoxPreviewProvider.addTooltip` | ported | `minecraft:container_loot` is read from the component patch: `HIDE` restores vanilla's `???????` for shulker boxes, `SIMPLE` adds the `Has loot table` line, `ADVANCED` adds the loot table id. |
 | 15 | Window colours: shulker `0x976797`, bundle `0x844B2B`, generic `0xFFFFFF`, dyed boxes from the dye colour clamped to 0.15 | `api/color/ColorKey`, `impl/color/*` | ported | `logic::{SHULKER_BOX_COLOR, BUNDLE_COLOR, GENERIC_CONTAINER_COLOR, dye_color}`, tested against the Java constants. |
 | 16 | `coloredPreview` toggle | `ColorsCategory` | ported | Off draws a white window, on picks the item's colour key (`Mod::window_color`). |
@@ -62,6 +62,13 @@ Three defects seen in game with 0.1.2, and where they stand:
    leaves every line alone for an ordinary item, for `tooltip.type = VANILLA`
    and while no preview is shown.
 
+0.1.5 corrects item 3. The drop compared vanilla's lines with names the port
+built from `item.<id>` alone, but a block item's name key is `block.<id>`: a box
+of blocks kept its list. It now names each stack with `ClientHost::hover_name`
+(the stack's `getHoverName`, which is the custom name when it has one) and only
+drops anything while a preview is shown for the hovered stack (`should_display`
+and the preview type, as `tooltip_component` asks them).
+
 ## Settings screen (0.1.2)
 
 Horizon's page keeps the settings "in registration order" (`NativePage`), so
@@ -77,14 +84,16 @@ original had but this port cannot honour stays unshipped instead (rows 17, 24,
 
 ## Verification
 
-- **Ported logic**: `cargo test` in the game checkout, 24 cases on `src/logic.rs`
-  and `src/config.rs`, with the values taken from the original's Java (0.1.3 adds
-  `java_format`, `vanilla_container_lines` and the registered-defaults case).
-- **Glue**: `src/glue.rs` compiles against the checkout's `horizon-mod-api` and
+- **Ported logic**: `cargo test` in the game checkout, 24 cases on `src/logic.rs`,
+  `src/config.rs` and the name lookup in `src/glue.rs`, with the values taken from
+  the original's Java (0.1.3 adds `java_format`, `vanilla_container_lines` and the
+  registered-defaults case; 0.1.5 adds the block-key name case).
+- **Glue**: `src/glue.rs` compiles against the checkout's `horizon-mod-api`,
   `cargo horizon-mod build --wasm` packs
-  `target/horizon-mod/shulkerboxtooltip.hmod`. `cargo horizon-mod check` was not
-  run for 0.1.2: it fetches the signed SDK release of the pinned build, which
-  does not exist for this nightly (HTTP 404).
+  `target/horizon-mod/shulkerboxtooltip.hmod`, and 0.1.5 ran
+  `cargo horizon-mod check` on it: `shulkerboxtooltip 0.1.5 (mod, API 0.2,
+  client)`, 3042961 bytes, unsigned. For 0.1.2 the command fetched the signed SDK
+  release of the pinned build, which does not exist for this nightly (HTTP 404).
 - **Not run**: the game. No Horizon client on the build machine, so nothing here
   was seen in game, before or after 0.1.3. First things to look at in game: the
   nine-slice window texture and its tint, item decorations over the window, the
