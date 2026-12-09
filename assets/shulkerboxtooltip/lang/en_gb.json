@@ -1,5 +1,6 @@
 {
-  "container.shulkerbox.contains": "Contains %s stack(s)",
+  "container.shulkerbox.contains": "Contains %s stacks",
+  "container.shulkerbox.contains.one": "Contains 1 stack",
   "container.shulkerbox.empty": "Empty",
   "container.shulkerbox.no_cache": "Open your ender chest to enable preview",
   "shulkerboxtooltip.colors.shulkerboxtooltip.default": "Miscellaneous",

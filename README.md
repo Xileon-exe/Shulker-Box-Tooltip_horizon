@@ -147,6 +147,34 @@ cargo test
 
 ## Changelog
 
+### 0.1.8
+
+- The settings screen and the tooltip are fully in French. Six keys had no
+  `fr_fr` entry and fell back to English ("Stack Size" among them): the
+  compact preview order, the generic container preview, the bundles colour and
+  the generic container colour now have their French text.
+- The container line uses a real plural: "Contient 11 objets" and "Contient 1
+  objet", instead of "objet(s)". English keeps its own forms ("Contains 11
+  stacks", "Contains 1 stack"). The line's format, colour and place are the
+  same.
+- Some French text is corrected ("the serveur", "Une redémarrage",
+  "vérouiller", the missing accents). No behaviour changes.
+
+### 0.1.7
+
+- Every item of the preview grid now sits in its own slot cell, with the
+  game's container slot colours (`#8B8B8B` fill, `#373737` shadow, white
+  highlight). The window texture's 18 by 18 centre is one slot and the
+  nine-slice tiles it once per cell, so the cells line up with the items and
+  with the window's 7 pixel frame.
+- 0.1.6 shipped a 14-byte `404: Not Found` text in place of that texture, so
+  the sprite never loaded: the window fell back to a flat fill and the items
+  floated on the tooltip. The original's PNG (32 by 32, border 7, MIT) is back
+  and embedded again. When a client's atlas still lacks the sprite, the port
+  draws the 18 pixel cells itself.
+- Full preview shows a cell for every slot, empty ones included, as the game
+  does; the compact preview shows one per merged entry.
+
 ### 0.1.6
 
 - The key that opens the settings screen is a real binding on Options >

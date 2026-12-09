@@ -7,7 +7,7 @@ express it), **out of scope** (belongs to the Java ecosystem, not the game).
 
 | # | Original behaviour | Source | Status | Evidence / reason |
 |---|---|---|---|---|
-| 1 | Preview window on hover: a grid of the container's contents | `ShulkerBoxTooltipClient`, `ModPreviewRenderer` | ported | An `ItemPart` registered for each container item answers `tooltip_component` (size) and `tooltip_component_draw` (draw). Width `14 + cols*18`, height `14 + rows*18`, slots at `8 + n*18`, nine-slice background, item decorations: the original's values (`logic::mod_window_size`, `logic::layout`). Since 0.1.3 the window's texture really is drawn: the `.hmod`'s `assets/` never reach the GUI atlas, so the PNG is embedded and registered with `register_runtime_sprites`, and `glue::draw_window` nine-slices it by hand (32×32, border 7) with the item's tint — 0.1.2 called `gui_nine_slice` on a sprite no atlas had, so the grid floated on the tooltip's own text. |
+| 1 | Preview window on hover: a grid of the container's contents | `ShulkerBoxTooltipClient`, `ModPreviewRenderer` | ported | An `ItemPart` registered for each container item answers `tooltip_component` (size) and `tooltip_component_draw` (draw). Width `14 + cols*18`, height `14 + rows*18`, slots at `8 + n*18`, nine-slice background, item decorations: the original's values (`logic::mod_window_size`, `logic::layout`). Since 0.1.3 the window's texture really is drawn: the `.hmod`'s `assets/` never reach the GUI atlas, so the PNG is embedded and registered with `register_runtime_sprites`, and `glue::draw_window` nine-slices it by hand (32×32, border 7) with the item's tint — 0.1.2 called `gui_nine_slice` on a sprite no atlas had, so the grid floated on the tooltip's own text. Every item also sits in a slot cell: the texture's centre is one 18 px slot and the nine-slice tiles it once per cell (row 35). 0.1.6 shipped that PNG as a 14-byte 404 page, so the sprite never loaded and the cells were missing; 0.1.7 restores the real PNG. |
 | 2 | Full preview (the whole container, empty slots shown as empty slots) | `ModPreviewRenderer`, `BasePreviewRenderer` | ported | `logic::layout`: full mode uses the provider's inventory size (27 for a shulker box, 9 for a furnace, …), compact mode the number of merged entries. |
 | 3 | Inactive-slot fills (`drawInactiveSlots`) | `ModPreviewRenderer` | ported | The loop runs from the provider's active slots to the display slots. Every provider's capacity is an exact multiple of its row (27/9, 9/3, 5/5, 6/3, 1/1), so the original draws nothing either; the port keeps the same arithmetic. |
 | 4 | Vanilla theme (24 px slots, 16 px item at +4, slot background) | `VanillaPreviewRenderer` | ported | `logic::layout` caps the row at the inventory size and shows only the filled slots (`last_non_empty`), `24 px` pitch, `gui_draw_item_with` at `+4,+4`, slot background blitted with `tiled_sprite` (and a flat fill if the sprite is missing). |
@@ -29,7 +29,7 @@ express it), **out of scope** (belongs to the Java ecosystem, not the game).
 | 20 | Tooltip options and their defaults | `Configuration.TooltipCategory` | approximated | `showKeyHints`, `type`, `lootTableInfoType` ported; `hideShulkerBoxLore` is not shipped (row 30). |
 | 21 | Hover explanation for every setting, in all 17 languages | lang files | ported | Each `SettingSpec` uses the original's label key and `.tooltip` key. Two keys were added for the colour rows (`config.color.generic_container`, `config.option.colors.color.tooltip`), translated in all 17 files. 0.1.2 rewrote the French and English labels and hover texts (the French file lacked `preview.compact_preview_order` and described the row size as columns); the other 15 files are untouched. |
 | 22 | 17 languages | `assets/shulkerboxtooltip/lang/*.json` | ported | Copied from the jar; edits are the two colour keys and the 0.1.2 French/English copy (`en_gb` also gains `Compact Preview Item Order`). A key a language lacks falls back to `en_us`, which Horizon layers under every language. |
-| 23 | Preview window texture (nine-slice, 32×32, border 7) and mod icon | assets | ported | Copied from the jar (MIT). Embedded with `include_bytes!`, registered as the runtime sprite `shulkerboxtooltip:gui/shulker_box_tooltip` and drawn by `glue::draw_window`: seven-pixel corners, the edges and centre stretched over the window, tinted with the colour key's RGB at full alpha as `blitSprite(…, color)` does. A missing sprite falls back to vanilla's tooltip fills plus a tinted border, so the window is never invisible. |
+| 23 | Preview window texture (nine-slice, 32×32, border 7) and mod icon | assets | ported | Copied from the jar (MIT). Embedded with `include_bytes!`, registered as the runtime sprite `shulkerboxtooltip:gui/shulker_box_tooltip` and drawn by `glue::draw_window`: seven-pixel corners, the edges and centre stretched over the window, tinted with the colour key's RGB at full alpha as `blitSprite(…, color)` does. A missing sprite falls back to vanilla's tooltip fills plus a tinted border, so the window is never invisible. The file shipped in 0.1.6 was a 14-byte 404 page, so that fallback was all a player ever saw; 0.1.7 restores the original's 7093-byte PNG and its `.mcmeta`. |
 | 24 | `genericContainerPreview`: any item with container data shows a shulker-box-like preview | `GenericContainerPreviewProvider` | blocked | A wasm mod has to subscribe an `ItemPart` to each item id; an arbitrary item cannot be matched. Items with `minecraft:container` that are in the port's own list do preview (chests, furnaces, shelves, …). |
 | 25 | Contents read from the block entity / `minecraft:container` | `PreviewProviderRegistryImpl` | approximated | A wasm mod cannot read the world, so the port reads the item's own component patch (`minecraft:container`, up to 64 entries by slot index) and rebuilds each stack with `ItemStack::from_nbt`. A stack without that component shows no preview or a `???????` lore line, as a server-side preview would. |
 | 26 | Bundle contents and the selected slot | `BundlePreviewProvider`, `BundleMouseActionsMixin` | approximated | Read from `minecraft:bundle_contents` in slot order. The selected slot's highlight and the scroll-over-tooltip action need pointer events Horizon does not give a wasm mod (row 32). |
@@ -41,6 +41,7 @@ express it), **out of scope** (belongs to the Java ecosystem, not the game).
 | 32 | Bundle mouse actions (scroll to change the shown item) | `BundleMouseActionsMixin` | blocked | No scroll-over-tooltip hook. |
 | 33 | Preview key state, tooltip lock state, listeners on every key press | `KeyboardHandlerMixin`, `AbstractContainerScreenMixin` | approximated | Replaced by a live key read (`ClientHost::is_key_down`) at tooltip time; the lock is not reproduced (row 10). |
 | 34 | The settings screen's own key (F8) | port-only (0.1.4 hard-coded it) | ported | Since 0.1.6 a real binding registered with `Registrar::register_key_mapping`, listed on Options > Controls as "Shulker Box Tooltip: open settings" with F8 as its default, rebindable and conflict-checked by the game, read back with `ClientHost::mod_key` and opened with `ClientHost::consume_click`. See "The settings key (0.1.6)". |
+| 35 | Slot cell behind every preview item | `ModPreviewRenderer`, assets | ported | `glue::draw_window` tiles the texture's 18 px centre once per cell from the inner edge (`7 + n*18`), so each item at `8 + n*18` sits centred in a container slot (`#8B8B8B`, `#373737` shadow, white highlight). Full preview draws a cell for every container slot, empty ones included; compact one per merged entry. When the atlas lacks the sprite, `glue::draw_slot_cell` draws the same cell from five fills. `glue::tests::slot_cells_line_up_and_fill_each_cell` locks the geometry and the colours, and `the_window_texture_is_the_original_png` locks the 32×32 PNG embedded in the build. |
 
 ## In-game fixes (0.1.3)
 
@@ -69,6 +70,27 @@ of blocks kept its list. It now names each stack with `ClientHost::hover_name`
 (the stack's `getHoverName`, which is the custom name when it has one) and only
 drops anything while a preview is shown for the hovered stack (`should_display`
 and the preview type, as `tooltip_component` asks them).
+
+## The slot cells (0.1.7)
+
+`shulker_box_tooltip.png` is 32 by 32 with a seven-pixel border, so its centre
+is one 18 by 18 slot: the fill `#8B8B8B`, a `#373737` shadow on the top and
+left, a white highlight on the bottom and right. `glue::draw_window` tiles that
+centre once per cell from the inner edge (`7 + n*18`), and the items sit at
+`8 + n*18`, one pixel inside a cell. Every item has a box, the cells of a row
+line up, a 16 px icon is centred, and a 65 stack's count is drawn over its own
+cell as before.
+
+0.1.6 shipped that PNG as a 14-byte `404: Not Found` text, so `sprite` found no
+sprite, the nine-slice fell back to its flat fill and the grid had no cells at
+all. 0.1.7 puts the original's PNG back (SHA-256
+`25c53d6d239aa0ed24fec7a5dc7eacea32060ea4acac9ca9f6ea1a7ae8570281`) with its
+`.mcmeta`, and `draw_window` now answers whether the sprite drew: when it did
+not, `glue::draw_slot_cell` draws the same 18 px cell from five fills for every
+shown cell, so the fallback has boxes too. Full preview shows a cell for every
+slot of the container, empty ones included; compact shows one per merged
+entry, so a last row shorter than the width has no stray box and no missing
+one.
 
 ## The settings key (0.1.6)
 
@@ -130,19 +152,20 @@ original had but this port cannot honour stays unshipped instead (rows 17, 24,
 
 ## Verification
 
-- **Ported logic**: `cargo test` in the game checkout, 28 cases on `src/logic.rs`,
+- **Ported logic**: `cargo test` in the game checkout, 30 cases on `src/logic.rs`,
   `src/config.rs`, `src/settings_screen.rs` and the name lookup in `src/glue.rs`,
   with the values taken from the original's Java (0.1.3 adds `java_format`,
   `vanilla_container_lines` and the registered-defaults case; 0.1.5 adds the
   block-key name case; 0.1.6 adds the four section cases that hold every setting
-  and all 35 colours to exactly one section and only a tab's first one open).
+  and all 35 colours to exactly one section and only a tab's first one open;
+  0.1.7 adds the slot-cell geometry and colours, and the embedded-PNG case).
   `cargo fmt --check` passes.
 - **Glue**: `src/glue.rs` compiles against the checkout's `horizon-mod-api`,
   `cargo horizon-mod build --wasm` packs
-  `target/horizon-mod/shulkerboxtooltip.hmod`, and 0.1.6 ran
-  `cargo horizon-mod check target/horizon-mod/shulkerboxtooltip.hmod` on it:
-  `shulkerboxtooltip 0.1.6 (mod, API 0.2, client)`, 3007402 bytes, SHA-256
-  `3d0adfa57f0ab653f6dcec80906a0c3974d2b86651796de9b5b40ddf57cba3d7`,
+  `target/horizon-mod/shulkerboxtooltip.hmod`, and 0.1.7 ran
+  `cargo horizon-mod check shulkerboxtooltip-0.1.7.hmod` on it:
+  `shulkerboxtooltip 0.1.7 (mod, API 0.2, client)`, 3012976 bytes, SHA-256
+  `e4143f345d2736c54197f531831761e1202f77a2c33b358d6e18f13ab62019f8`,
   unsigned, reported as WebAssembly code. The argument-less form of the command
   fetches the signed SDK release of the pinned build, which does not exist for
   this nightly (HTTP 404, as for 0.1.2); the file form runs the same registry

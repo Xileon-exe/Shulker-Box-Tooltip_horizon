@@ -26,6 +26,14 @@ const GRAY: u32 = 0xFFAA_AAAA;
 const OWN_COLOR: u32 = u32::MAX;
 /// `GuiGraphics.blitSprite` fallback when the vanilla slot sprite is missing.
 const VANILLA_SLOT_FALLBACK: u32 = 0x8B8B8B8B;
+/// One cell of a slot grid: 18 GUI pixels, the size of a game slot.
+/// The colours are a container slot's (`generic_54.png`): `#8B8B8B` fill, a
+/// `#373737` shadow on the top and left, a white highlight on the bottom and
+/// right.
+const SLOT_CELL: f32 = 18.0;
+const SLOT_FILL: u32 = 0xFF8B_8B8B;
+const SLOT_SHADOW: u32 = 0xFF37_3737;
+const SLOT_HIGHLIGHT: u32 = 0xFFFF_FFFF;
 
 /// The preview window's nine-slice texture, from the original's assets.
 ///
@@ -735,7 +743,10 @@ fn literal_line(text: &Text) -> Option<String> {
 /// metadata for a runtime sprite, and a one-pixel border would not look like the
 /// original's. Every region is scaled identically (the texture's centre is 18 by
 /// 18, the size of a slot), so stretching and tiling agree.
-fn draw_window(draw: &mut dyn DrawContext, origin: [f32; 2], rect: (i32, i32), color: u32) {
+///
+/// True when the sprite was drawn, false when the atlas lacks it and the flat
+/// fallback ran: the caller then draws the slot cells itself.
+fn draw_window(draw: &mut dyn DrawContext, origin: [f32; 2], rect: (i32, i32), color: u32) -> bool {
     let [x, y] = origin;
     let (w, h) = (rect.0 as f32, rect.1 as f32);
     let tex = WINDOW_TEXTURE_SIZE;
@@ -745,8 +756,7 @@ fn draw_window(draw: &mut dyn DrawContext, origin: [f32; 2], rect: (i32, i32), c
 
     // A window narrower than its own border, which no preview is, is drawn whole.
     if w < 2.0 * border || h < 2.0 * border {
-        draw.sprite(WINDOW_TEXTURE, [0.0, 0.0, tex, tex], [x, y, w, h], tint);
-        return;
+        return draw.sprite(WINDOW_TEXTURE, [0.0, 0.0, tex, tex], [x, y, w, h], tint);
     }
 
     let iw = w - 2.0 * border;
@@ -766,7 +776,7 @@ fn draw_window(draw: &mut dyn DrawContext, origin: [f32; 2], rect: (i32, i32), c
         draw.fill([x, y + h - 1.0, w, 1.0], edge);
         draw.fill([x, y, 1.0, h], edge);
         draw.fill([x + w - 1.0, y, 1.0, h], edge);
-        return;
+        return false;
     }
 
     // The other three corners.
@@ -821,6 +831,31 @@ fn draw_window(draw: &mut dyn DrawContext, origin: [f32; 2], rect: (i32, i32), c
         [x + border, y + border, iw, ih],
         tint,
     );
+    true
+}
+
+/// One slot cell at `at`, drawn by hand: a container slot's fill and border.
+/// The window texture draws these itself when the atlas has it; this is what a
+/// client without the sprite gets, so the items still sit in a box.
+fn draw_slot_cell(draw: &mut dyn DrawContext, at: [f32; 2]) {
+    let [x, y] = at;
+    let size = SLOT_CELL;
+    draw.fill([x, y, size, size], SLOT_FILL);
+    draw.fill([x, y, size, 1.0], SLOT_SHADOW);
+    draw.fill([x, y, 1.0, size], SLOT_SHADOW);
+    draw.fill([x, y + size - 1.0, size, 1.0], SLOT_HIGHLIGHT);
+    draw.fill([x + size - 1.0, y, 1.0, size], SLOT_HIGHLIGHT);
+}
+
+/// Where cell `index` sits in a window at `origin`: the first cell starts on the
+/// nine-slice's inner edge, seven pixels in, then one 18 px cell per slot. An
+/// item is drawn one pixel into its cell, so a 16 px icon is centred.
+fn slot_cell_origin(origin: [f32; 2], index: i32, columns: i32) -> [f32; 2] {
+    let columns = columns.max(1);
+    [
+        origin[0] + WINDOW_BORDER + (index % columns) as f32 * SLOT_CELL,
+        origin[1] + WINDOW_BORDER + (index / columns) as f32 * SLOT_CELL,
+    ]
 }
 
 /// `blitTiledSprite`: the region `src` of the window texture, in its own
@@ -1004,13 +1039,24 @@ impl ItemPart for ContainerPart {
         match theme {
             Theme::ShulkerBoxTooltip => {
                 let (width, height) = size;
-                draw_window(
+                let textured = draw_window(
                     &mut *event.draw,
                     [x, y],
                     (width, height),
                     Mod::window_color(host, &config, self.item),
                 );
                 let columns = row.max(1).min(inv_size.max(1));
+                // The texture's centre is one slot, tiled once per cell, so the
+                // real texture draws the boxes. Without it, draw them here.
+                if !textured {
+                    let cells = match preview.preview_type {
+                        PreviewType::Full => inv_size,
+                        _ => merged.len() as i32,
+                    };
+                    for index in 0..cells {
+                        draw_slot_cell(&mut *event.draw, slot_cell_origin([x, y], index, columns));
+                    }
+                }
                 if preview.preview_type == PreviewType::Full {
                     for (slot, entry) in contents.slots.iter().enumerate() {
                         let Some(entry) = entry else { continue };
@@ -1142,6 +1188,64 @@ impl Mod {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A canvas that records what `fill` draws.
+    struct Fills(Vec<([f32; 4], u32)>);
+
+    impl DrawContext for Fills {
+        fn size(&self) -> [f32; 2] {
+            [320.0, 240.0]
+        }
+
+        fn fill(&mut self, rect: [f32; 4], argb: u32) {
+            self.0.push((rect, argb));
+        }
+    }
+
+    /// The cells of a grid line up: 18 pixels apart, the first on the window's
+    /// inner edge, so the last cell of a row ends where the right border starts.
+    #[test]
+    fn slot_cells_line_up_and_fill_each_cell() {
+        let origin = [10.0, 20.0];
+        // Seven pixels in, then one cell per column.
+        assert_eq!(slot_cell_origin(origin, 0, 9), [17.0, 27.0]);
+        assert_eq!(slot_cell_origin(origin, 8, 9), [161.0, 27.0]);
+        // A short last row restarts at the first column, one row lower.
+        assert_eq!(slot_cell_origin(origin, 27, 9), [17.0, 81.0]);
+        // Nine cells of 18 px end on the inner edge of the 176 px window.
+        assert_eq!(slot_cell_origin(origin, 8, 9)[0] + SLOT_CELL, 179.0);
+
+        let mut canvas = Fills(Vec::new());
+        draw_slot_cell(&mut canvas, slot_cell_origin(origin, 0, 9));
+        assert_eq!(canvas.0.len(), 5);
+        assert_eq!(canvas.0[0], ([17.0, 27.0, 18.0, 18.0], SLOT_FILL));
+        // Shadow on the top and left, highlight on the bottom and right.
+        assert_eq!(canvas.0[1], ([17.0, 27.0, 18.0, 1.0], SLOT_SHADOW));
+        assert_eq!(canvas.0[2], ([17.0, 27.0, 1.0, 18.0], SLOT_SHADOW));
+        assert_eq!(canvas.0[3], ([17.0, 44.0, 18.0, 1.0], SLOT_HIGHLIGHT));
+        assert_eq!(canvas.0[4], ([34.0, 27.0, 1.0, 18.0], SLOT_HIGHLIGHT));
+    }
+
+    /// The embedded window texture is the original's PNG, not an error page:
+    /// its 18 by 18 centre is what gives every item a slot cell.
+    #[test]
+    fn the_window_texture_is_the_original_png() {
+        assert!(WINDOW_TEXTURE_PNG.starts_with(b"\x89PNG\r\n\x1a\n"));
+        let width = u32::from_be_bytes([
+            WINDOW_TEXTURE_PNG[16],
+            WINDOW_TEXTURE_PNG[17],
+            WINDOW_TEXTURE_PNG[18],
+            WINDOW_TEXTURE_PNG[19],
+        ]);
+        let height = u32::from_be_bytes([
+            WINDOW_TEXTURE_PNG[20],
+            WINDOW_TEXTURE_PNG[21],
+            WINDOW_TEXTURE_PNG[22],
+            WINDOW_TEXTURE_PNG[23],
+        ]);
+        assert_eq!((width, height), (WINDOW_TEXTURE_SIZE as u32, 32));
+        assert!(WINDOW_TEXTURE_PNG.len() > 1000);
+    }
 
     /// A block item's name key is `block.<id>`, not `item.<id>`: the lookup that
     /// read `item.<id>` alone is what left vanilla's list on screen below the
