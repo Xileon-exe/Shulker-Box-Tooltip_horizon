@@ -147,6 +147,19 @@ cargo test
 
 ## Changelog
 
+### 0.1.8
+
+- The settings screen and the tooltip are fully in French. Six keys had no
+  `fr_fr` entry and fell back to English ("Stack Size" among them): the
+  compact preview order, the generic container preview, the bundles colour and
+  the generic container colour now have their French text.
+- The container line uses a real plural: "Contient 11 objets" and "Contient 1
+  objet", instead of "objet(s)". English keeps its own forms ("Contains 11
+  stacks", "Contains 1 stack"). The line's format, colour and place are the
+  same.
+- Some French text is corrected ("the serveur", "Une redémarrage",
+  "vérouiller", the missing accents). No behaviour changes.
+
 ### 0.1.7
 
 - Every item of the preview grid now sits in its own slot cell, with the

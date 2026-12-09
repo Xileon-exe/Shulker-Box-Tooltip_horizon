@@ -829,8 +829,13 @@ pub fn tooltip_component_size(size: (i32, i32)) -> [f32; 2] {
 /// The tooltip line an inventory provider adds
 /// (`BlockEntityPreviewProvider.getItemListTooltip`): the item count, or
 /// `container.shulkerbox.empty`.
+///
+/// A count of one takes `container.shulkerbox.contains.one`, so a language can
+/// give a real singular instead of a `(s)` suffix.
 pub fn container_line_key(stack_count: usize) -> (&'static str, Option<i32>) {
-    if stack_count > 0 {
+    if stack_count == 1 {
+        ("container.shulkerbox.contains.one", Some(1))
+    } else if stack_count > 0 {
         ("container.shulkerbox.contains", Some(stack_count as i32))
     } else {
         ("container.shulkerbox.empty", None)
@@ -1238,6 +1243,10 @@ mod tests {
         assert_eq!(
             container_line_key(3),
             ("container.shulkerbox.contains", Some(3))
+        );
+        assert_eq!(
+            container_line_key(1),
+            ("container.shulkerbox.contains.one", Some(1))
         );
         assert_eq!(container_line_key(0), ("container.shulkerbox.empty", None));
     }
