@@ -542,21 +542,19 @@ impl Hooks for Mod {
 
         // Only `minecraft:container` prints item lines; a bundle's contents are
         // an image, and every other item keeps its tooltip untouched.
-        let Some(entries) = container_entries(event.stack) else {
+        let Some(entries) = container_entries(host, event.stack) else {
             return;
         };
         if entries.is_empty() {
             return;
         }
-        // A loot table hides the preview (`canUseLootTables`), so vanilla's own
-        // lines are all the player has left.
-        let has_loot_table = event.stack.components().is_some_and(|components| {
-            nbt_get(components.as_nbt(), "minecraft:container_loot").is_some()
-        });
-        if has_loot_table {
-            return;
-        }
-        if Mod::preview_type(host, &config, logic::GENERIC) == PreviewType::NoPreview {
+        // Only while the window replaces the vanilla list: the preview settings,
+        // a container with something in it, and no loot table, which hides the
+        // preview (`canUseLootTables`) and leaves vanilla's lines alone.
+        let generic = contents(host, event.stack, logic::GENERIC);
+        if !Mod::should_display(&config, logic::GENERIC, &generic)
+            || Mod::preview_type(host, &config, logic::GENERIC) == PreviewType::NoPreview
+        {
             return;
         }
 
@@ -568,7 +566,7 @@ impl Hooks for Mod {
         };
         let slots: Vec<(i32, String)> = entries
             .iter()
-            .map(|(_, count, id)| (*count, item_names(host, id)))
+            .map(|entry| (entry.count, entry_name(host, entry)))
             .collect();
         for line in logic::vanilla_container_lines(&slots, &count_format, &more_format) {
             if let Some(index) = event
@@ -582,9 +580,17 @@ impl Hooks for Mod {
     }
 }
 
-/// `ItemContainerContents`' slots, in slot order: `(slot, count, item id)`.
-/// `None` for a stack that carries no `minecraft:container`.
-fn container_entries(stack: &ItemStack) -> Option<Vec<(i32, i32, String)>> {
+/// One filled slot of `minecraft:container`, as vanilla lists it.
+struct ContainerEntry {
+    count: i32,
+    id: String,
+    /// The stack rebuilt with `ItemStack::from_nbt`, for its hover name.
+    stack: Option<ItemStack>,
+}
+
+/// `ItemContainerContents`' slots, in slot order. `None` for a stack that
+/// carries no `minecraft:container`.
+fn container_entries(host: &dyn ClientHost, stack: &ItemStack) -> Option<Vec<ContainerEntry>> {
     let components = stack.components()?;
     let patch = components.as_nbt();
     let entries = stack_list(patch, "minecraft:container").or_else(|| {
@@ -606,18 +612,52 @@ fn container_entries(stack: &ItemStack) -> Option<Vec<(i32, i32, String)>> {
         let Some((id, count)) = id_and_count(item) else {
             continue;
         };
-        slots.push((index, count, id));
+        slots.push((
+            index,
+            ContainerEntry {
+                count,
+                id,
+                stack: ItemStack::from_nbt(host, item),
+            },
+        ));
     }
-    slots.sort_by_key(|(index, ..)| *index);
-    Some(slots)
+    slots.sort_by_key(|(index, _)| *index);
+    Some(slots.into_iter().map(|(_, entry)| entry).collect())
 }
 
-/// The item's name as vanilla lists it in a container's lines: its translation.
-/// A stack with its own `custom_name` is listed differently and keeps its line.
+/// The name `ItemContainerContents.addToTooltip` lists a stack by: its hover
+/// name (`getHoverName`), which is the custom name when it has one and the
+/// item's name in the client's language otherwise.
+///
+/// The port read the key `item.<id>` alone, which misses every block item: a
+/// block's name key is `block.<id>`, so no line matched and vanilla's list
+/// stayed on screen below the window.
+fn entry_name(host: &dyn ClientHost, entry: &ContainerEntry) -> String {
+    if let Some(stack) = &entry.stack {
+        let name = host.hover_name(stack);
+        if !name.is_empty() {
+            return name;
+        }
+    }
+    item_names(host, &entry.id)
+}
+
+/// The hover name's own lookup, for an entry the port could not rebuild: the
+/// item's `item.<id>` key, then the block's `block.<id>` key, as the game does.
 fn item_names(host: &dyn ClientHost, id: &str) -> String {
-    let key = format!("item.{}", id.replace(':', "."));
-    host.translate(&key)
-        .unwrap_or_else(|| id.rsplit(':').next().unwrap_or(id).to_owned())
+    item_names_with(&|key| host.translate(key), id)
+}
+
+/// [`item_names`] against any key lookup, so the block key can be tested
+/// without a host.
+fn item_names_with(lookup: &dyn Fn(&str) -> Option<String>, id: &str) -> String {
+    let path = id.replace(':', ".");
+    for prefix in ["item", "block"] {
+        if let Some(name) = lookup(&format!("{prefix}.{path}")) {
+            return name;
+        }
+    }
+    id.rsplit(':').next().unwrap_or(id).to_owned()
 }
 
 /// The text of a line made of plain literals, as vanilla builds its container
@@ -1043,5 +1083,29 @@ impl Mod {
             merged,
             preview_type,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A block item's name key is `block.<id>`, not `item.<id>`: the lookup that
+    /// read `item.<id>` alone is what left vanilla's list on screen below the
+    /// window.
+    #[test]
+    fn a_block_items_name_is_read_from_its_block_key() {
+        let lookup = |key: &str| match key {
+            "block.minecraft.stone" => Some("Stone".to_owned()),
+            "item.minecraft.diamond_sword" => Some("Diamond Sword".to_owned()),
+            _ => None,
+        };
+        assert_eq!(item_names_with(&lookup, "minecraft:stone"), "Stone");
+        assert_eq!(
+            item_names_with(&lookup, "minecraft:diamond_sword"),
+            "Diamond Sword"
+        );
+        // Neither key: the path, as before.
+        assert_eq!(item_names_with(&lookup, "mod:widget"), "widget");
     }
 }
