@@ -16,7 +16,7 @@ against Horizon's mod API and built to WebAssembly.
 | Part | State |
 |---|---|
 | Logic (merging, ordering, sizes, hints, colours, abbreviations, layout) | Ported and tested: 24 `cargo test` cases, values taken from the original's Java |
-| Settings, defaults, hover explanations, 17 languages | Ported: 16 options, every default from the original |
+| Settings, defaults, hover explanations, 17 languages | Ported: 15 options and the 35 window colours, every default from the original |
 | Horizon glue (`src/glue.rs`) | Compiles against the game checkout's own `horizon-mod-api` |
 | `.hmod` | Built with `cargo horizon-mod build --wasm` against a Horizon checkout |
 | In game | **Not run**: no Horizon client on the build machine. 0.1.3 fixes the three defects reported from the game (missing window background, non-compact defaults, vanilla container list under the preview), and 0.1.5 finishes the third: the drop now names each stack as the game does, so a box of blocks no longer keeps its vanilla list; see `PARITY.md`, "In-game fixes" |
@@ -41,13 +41,27 @@ this port stands. Read it before trusting a feature.
 
 ## Settings
 
-Press **F8 in a world** to open the mod's settings screen. Its Preview,
-Controls, Tooltip and Colors tabs use the original translations in all 17
-packaged languages. Hover over a row for its explanation. Left click moves
-forward through a choice, right click moves backward; the Colors tab has pages
-and cycles through the 16 dye colours. Escape closes the screen. Changes use
-the same registered settings and take effect immediately. The original
-Options > Mods page remains available, including its full colour picker.
+Press the **open key in a world** (F8 by default) to open the mod's settings
+screen. Its Preview, Controls, Tooltip and Colors tabs use the original
+translations in all 17 packaged languages. Each tab is a list of sections; the
+first one starts open and the others closed, and a click on a title (or Enter
+on it) folds or unfolds it. The wheel scrolls a tab, and the keyboard drives it
+too: Up and Down move the focus, Tab jumps to the next section title, Left and
+Right change the focused row, Enter and Space act on it. The key that opens the
+screen is written in the title row, as bound.
+
+Hover over a row for its explanation. Left click moves forward through a
+choice, right click moves backward; the colours cycle through the 16 dye
+colours the same way. Escape closes the screen. Changes use the same registered
+settings and take effect immediately. The original Options > Mods page remains
+available, including its full colour picker.
+
+The screen's own key is a registered binding: Options > Controls lists
+**"Shulker Box Tooltip: open settings"** under the mod's name, with F8 as its
+default, and the player can rebind or clear it there like any other key, with
+the game's own conflict checks. `ClientHost::mod_key` reads that binding back,
+so the title row always names the key the player actually has (see
+`PARITY.md`, "The settings key").
 
 | Run | Setting | Default |
 |---|---|---|
@@ -132,6 +146,21 @@ cargo test
 ```
 
 ## Changelog
+
+### 0.1.6
+
+- The key that opens the settings screen is a real binding on Options >
+  Controls ("Shulker Box Tooltip: open settings", F8 by default), not a key
+  hard-coded in the mod: `Registrar::register_key_mapping` with a
+  `KeyRegistration` entry, read back with `ClientHost::mod_key` and opened
+  through `ClientHost::consume_click`. A rebind or a conflict is handled by the
+  game exactly as for the vanilla keys.
+- Each tab is a list of collapsible sections, closed by default except the
+  first, so the screen no longer shows everything at once. Sections work with
+  the mouse, the wheel and the keyboard, and folding one hides rows only: no
+  setting moves and no colour is lost.
+- The screen's title row shows the key that opens it, as actually bound.
+- The README's option count is corrected: 15 settings and 35 window colours.
 
 ### 0.1.5
 
