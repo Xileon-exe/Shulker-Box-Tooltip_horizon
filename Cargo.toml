@@ -1,6 +1,6 @@
 [package]
 name = "shulkerboxtooltip"
-version = "0.1.9"
+version = "0.1.10"
 edition = "2024"
 rust-version = "1.99"
 description = "What's in my shulker box?"
@@ -8,12 +8,12 @@ license = "MIT"
 authors = ["Léo (Xileon-exe)"]
 publish = false
 
-# The mod lives inside a Horizon game checkout (see README, "Build"): its own
-# workspace keeps Cargo from joining the game's.
+# The pinned SDK's API, fetched into .horizon/sdk/ by `cargo horizon-mod check`;
+# its own workspace keeps Cargo from joining ours.
 [workspace]
 
 [dependencies]
-horizon-mod-api = { path = "../crates/horizon-mod-api" }
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
 
 # The game build this mod is made for.
 [package.metadata.horizon]

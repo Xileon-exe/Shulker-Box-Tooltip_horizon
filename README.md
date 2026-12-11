@@ -96,19 +96,17 @@ synchronisation), plus `preview.position`, `genericContainerPreview` and
 
 ## Build
 
-The mod builds against a Horizon game checkout, the way the game's own wasm
-examples do: `horizon-mod-api` is a path into that tree.
+The mod builds against the SDK of the game build it pins (`11cd443`), which
+`cargo horizon-mod` fetches into `.horizon/sdk/`: `horizon-mod-api` is a path into
+that folder, and the tool verifies every file against the build's signed
+`SHA256SUMS`.
 
 ```sh
-git clone https://github.com/Xileon-exe/horizon.git horizon
-cd horizon
-git checkout f1bb66f353cf67f2aa4665293fc75c8d91186fc7
+# from a checkout of this repository
 rustup toolchain install 1.99.1 --profile minimal --component rust-src
-cargo install --locked --path crates/cargo-horizon-mod --root "$HOME/.cargo"
+cargo install --locked --path crates/cargo-horizon-mod # from the Horizon tree
 
-# this repository's sources, inside the checkout (the .git folder is not needed)
-cp -r /path/to/Shulker-Box-Tooltip_horizon ./shulkerboxtooltip
-cd shulkerboxtooltip
+cargo horizon-mod check # fetches the pinned SDK into .horizon/sdk/
 
 CARGO_BUILD_JOBS=1 \
 CARGO_PROFILE_HORIZON_WASM_CODEGEN_UNITS=16 \
@@ -137,15 +135,24 @@ Install: copy the `.hmod` into the game folder's `horizon-mods/` and add
 
 ## Tests
 
-The logic and the settings table are plain Rust; they need the game checkout but
-no game and no GPU:
+The logic and the settings table are plain Rust; they need the pinned SDK (the
+first `cargo horizon-mod check` fetches it) but no game and no GPU:
 
 ```sh
-cd horizon/shulkerboxtooltip
 cargo test
 ```
 
 ## Changelog
+
+### 0.1.10
+
+- Rebuilt for Horizon Nightly 2026-12-06 · `11cd443`.
+- The 14 translations lost in 0.1.9 are back: `de_de`, `en_ud`, `es_ar`,
+  `es_es`, `es_mx`, `it_it`, `ja_jp`, `ko_kr`, `pt_br`, `ru_ru`, `tr_tr`,
+  `uk_ua`, `zh_cn` and `zh_tw`. The package holds all 17 languages again.
+- The mod icon is a clean PNG: the file carried a corrupt `iCCP` (colour
+  profile) chunk that a strict decoder refuses. The 128 by 128 image is the
+  same.
 
 ### 0.1.9
 
