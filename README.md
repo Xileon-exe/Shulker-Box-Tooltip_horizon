@@ -147,6 +147,14 @@ cargo test
 
 ## Changelog
 
+### 0.1.9
+
+- Rebuilt against Horizon build `11cd443` (Nightly 2026-12-06). The game
+  changed the host signature of `Backend::level_datapack_read`, so the 0.1.8
+  package was refused at load time. The mod's own code did not change: the
+  same sources compiled against the new API, and the `.hmod` is new only
+  because the host bindings it links to are.
+
 ### 0.1.8
 
 - The settings screen and the tooltip are fully in French. Six keys had no
