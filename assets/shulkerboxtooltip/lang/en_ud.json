@@ -1,5 +1,6 @@
 {
   "container.shulkerbox.contains": "(s)ʞɔɐʇs %s suᴉɐʇuoƆ",
+  "container.shulkerbox.contains.one": "ʞɔɐʇs Ɩ suᴉɐʇuoƆ",
   "container.shulkerbox.empty": "ʎʇdɯƎ",
   "container.shulkerbox.no_cache": "ʍǝᴉʌǝɹd ǝlqɐuǝ oʇ ʇsǝɥɔ ɹǝpuǝ ɹnoʎ uǝdO",
   "shulkerboxtooltip.colors.shulkerboxtooltip.bundles": "sǝlpunq",
@@ -103,5 +104,17 @@
   "shulkerboxtooltip.hint.lock": "dᴉʇlooʇ ʞɔol",
   "shulkerboxtooltip.hint.loot_table": "ǝlqɐʇ ʇool sɐH",
   "shulkerboxtooltip.hint.loot_table.advanced": "ǝlqɐ┴ ʇoo˥",
-  "shulkerboxtooltip.hint.sorted": "sʇuǝʇuoɔ pǝʇɹos ʍǝᴉʌ"
+  "shulkerboxtooltip.hint.sorted": "sʇuǝʇuoɔ pǝʇɹos ʍǝᴉʌ",
+  "key.shulkerboxtooltip.open_settings": "sƃuᴉʇʇǝs uǝdo :dᴉʇloo┴ xo𐐒 ɹǝʞlnɥS",
+  "shulkerboxtooltip.config.open_key": ":uǝdO",
+  "shulkerboxtooltip.config.section.preview.display": "ʎɐldsᴉᗡ",
+  "shulkerboxtooltip.config.section.preview.layout": "ʇnoʎɐl ʇɔɐdɯoƆ",
+  "shulkerboxtooltip.config.section.controls.keys": "sʎǝʞ ʍǝᴉʌǝɹԀ",
+  "shulkerboxtooltip.config.section.controls.hints": "sʇuᴉɥ ʎǝʞ",
+  "shulkerboxtooltip.config.section.tooltip.content": "ʇuǝʇuoɔ dᴉʇloo┴",
+  "shulkerboxtooltip.config.section.tooltip.look": "sǝɯǝɥʇ puɐ ʍopuᴉM",
+  "shulkerboxtooltip.config.section.colors.window": "ʍopuᴉʍ pǝɹnoloƆ",
+  "shulkerboxtooltip.config.section.colors.shulker": "sǝxoq ɹǝʞlnɥS",
+  "shulkerboxtooltip.config.section.colors.bundle": "sǝlpun𐐒",
+  "shulkerboxtooltip.config.section.colors.other": "sɹǝuᴉɐʇuoɔ ɹǝɥʇO"
 }

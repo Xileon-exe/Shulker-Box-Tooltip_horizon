@@ -144,6 +144,17 @@ cargo test
 
 ## Changelog
 
+### 0.1.11
+
+- Every language file now carries the same 118 keys as `en_us`. Fifteen
+  files were short by 6 to 42 keys (the compact preview order, the generic
+  container preview, the settings section titles and, in the smaller files,
+  the save and quit dialogs); each missing key has its own translation, in
+  the file's existing vocabulary, with no English fallback.
+- The stray `modmenu.descriptionTranslation.shulkerboxtooltip` key is gone
+  from `zh_cn`: the mod has no Mod Menu page on Horizon.
+- No code change; the `.hmod` is rebuilt only for the version.
+
 ### 0.1.10
 
 - Rebuilt for Horizon Nightly 2026-12-06 · `11cd443`.

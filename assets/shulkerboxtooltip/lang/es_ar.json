@@ -1,5 +1,6 @@
 {
   "container.shulkerbox.contains": "Contiene %s pila(s)",
+  "container.shulkerbox.contains.one": "Contiene 1 pila",
   "container.shulkerbox.empty": "Vacío",
   "container.shulkerbox.no_cache": "Abre tu cofre de Ender para activar la vista previa",
   "shulkerboxtooltip.colors.shulkerboxtooltip.bundles": "Bolsas",
@@ -103,5 +104,17 @@
   "shulkerboxtooltip.hint.lock": "fijar información",
   "shulkerboxtooltip.hint.loot_table": "Tiene loot table",
   "shulkerboxtooltip.hint.loot_table.advanced": "Loot Table",
-  "shulkerboxtooltip.hint.sorted": "ver contenido ordenado"
+  "shulkerboxtooltip.hint.sorted": "ver contenido ordenado",
+  "key.shulkerboxtooltip.open_settings": "Shulker Box Tooltip: abrir ajustes",
+  "shulkerboxtooltip.config.open_key": "Abrir:",
+  "shulkerboxtooltip.config.section.preview.display": "Visualización",
+  "shulkerboxtooltip.config.section.preview.layout": "Diseño compacto",
+  "shulkerboxtooltip.config.section.controls.keys": "Teclas de vista previa",
+  "shulkerboxtooltip.config.section.controls.hints": "Sugerencias de teclas",
+  "shulkerboxtooltip.config.section.tooltip.content": "Contenido de la información emergente",
+  "shulkerboxtooltip.config.section.tooltip.look": "Ventana y temas",
+  "shulkerboxtooltip.config.section.colors.window": "Ventana de color",
+  "shulkerboxtooltip.config.section.colors.shulker": "Cajas de Shulker",
+  "shulkerboxtooltip.config.section.colors.bundle": "Sacos",
+  "shulkerboxtooltip.config.section.colors.other": "Otros contenedores"
 }
