@@ -144,7 +144,7 @@ cargo test
 
 ## Changelog
 
-### 0.1.11
+### 0.2.0
 
 - The game's own preview no longer stays on screen beside the window. Horizon
   removes elements from a tooltip (`Hooks::render_tooltip_gather_components`),
@@ -161,7 +161,9 @@ cargo test
   the file's existing vocabulary, with no English fallback.
 - The stray `modmenu.descriptionTranslation.shulkerboxtooltip` key is gone
   from `zh_cn`: the mod has no Mod Menu page on Horizon.
-- No code change; the `.hmod` is rebuilt only for the version.
+- The version number is corrected from 0.1.11 to 0.2.0, as the numbering rule
+  says: a small change adds one to the last digit, and a tenth step moves to
+  the next digit. No code change; the `.hmod` is rebuilt only for the version.
 
 ### 0.1.10
 

@@ -1,9 +1,14 @@
 # Release notes
 
-## 0.1.11
+## 0.2.0
 
-Language files completed. Shulker Box Tooltip 0.1.11 for Horizon build
-`11cd443`.
+Language files completed, and the version number corrected. Shulker Box Tooltip
+0.2.0 for Horizon build `11cd443`.
+
+The previous package was numbered 0.1.11, which the numbering rule does not
+allow: a small change adds one to the last digit, and the tenth step moves to
+the next digit (0.1.9, then 0.2.0). The change is in the number only: no line of
+code, no setting, no colour and no translation differs from 0.1.11.
 
 - The game's own preview no longer stays on screen beside the mod's window.
   `Hooks::render_tooltip_gather_components` removes the game's

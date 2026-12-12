@@ -150,7 +150,7 @@ README's "16 options" was a miscount; the table there lists 15. A row the
 original had but this port cannot honour stays unshipped instead (rows 17, 24,
 27 and 30), so nothing on the page is inert.
 
-## The game's own preview (0.1.11)
+## The game's own preview (0.2.0)
 
 Two things drew beside the window: the game's `item.container.item_count` lines,
 `item.container.more_items` past five, and a bundle's built-in grid
@@ -183,7 +183,7 @@ hidden preview keeps the game's preview, as the original's mixin does.
   block-key name case; 0.1.6 adds the four section cases that hold every setting
   and all 35 colours to exactly one section and only a tab's first one open;
   0.1.7 adds the slot-cell geometry and colours, and the embedded-PNG case;
-  0.1.11 adds the two vanilla-preview cases, the key match and the element drop).
+  0.2.0 adds the two vanilla-preview cases, the key match and the element drop).
   `cargo fmt --check` passes.
 - **Glue**: `src/glue.rs` compiles against the checkout's `horizon-mod-api`,
   `cargo horizon-mod build --wasm` packs
