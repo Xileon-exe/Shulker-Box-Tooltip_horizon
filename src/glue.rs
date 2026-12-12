@@ -8,10 +8,11 @@
 
 use mod_api::text::TextStyle;
 use mod_api::{
-    self, ClientHost, Compound, DrawContext, Hooks, Identifier, ItemPart, ItemStack,
-    ItemTooltipEvent, RegisterRuntimeSpritesEvent, Registrar, RegistrationContext, RuntimeSprite,
-    SettingSpec, Text, TextureAtlas, TooltipComponentDrawEvent, TooltipComponentEvent,
-    TooltipEvent,
+    self, ClientHost, Compound, DrawContext, Flow, Hooks, Identifier, ItemPart, ItemStack,
+    ItemTooltipEvent, RegisterRuntimeSpritesEvent, Registrar, RegistrationContext,
+    RenderTooltipGatherComponentsEvent, RuntimeSprite, SettingSpec, Text, TextureAtlas,
+    TooltipComponentDrawEvent, TooltipComponentEvent, TooltipElement, TooltipEvent,
+    TooltipImageSource,
 };
 
 use crate::config::{
@@ -639,6 +640,70 @@ impl Hooks for Mod {
             }
         }
     }
+
+    /// `RenderTooltipEvent.GatherComponents`: the game's own preview of a container
+    /// is removed, so the mod's window is the only one drawn.
+    ///
+    /// Vanilla lists a container's stacks as `item.container.item_count` lines, plus
+    /// `item.container.more_items` past five, and draws a bundle's contents as its own
+    /// grid (`TooltipImageSource::Bundle`). `item_tooltip` above takes out the lines whose
+    /// rendered text it can rebuild, which misses a line any translation renders otherwise
+    /// (a plural, a name) and cannot see an image at all: the vanilla preview stayed beside
+    /// the window. Both are elements here, and this hook may remove them.
+    ///
+    /// They go only while the list already holds the image this mod's own
+    /// `tooltip_component` answered for the same stack, that is while the window is drawn,
+    /// so the vanilla tooltip setting keeps vanilla's preview and every other item keeps
+    /// its tooltip untouched.
+    fn render_tooltip_gather_components(
+        &self,
+        _host: &dyn ClientHost,
+        event: &mut RenderTooltipGatherComponentsEvent<'_>,
+    ) -> Flow {
+        if draws_own_preview(event.stack, &event.elements) {
+            event
+                .elements
+                .retain(|element| !is_vanilla_preview(element));
+        }
+        Flow::Continue
+    }
+}
+
+/// True when this tooltip's elements hold the preview image the mod's own
+/// `tooltip_component` answered for `stack`: the window is drawn, so the game's own
+/// preview of the same contents must go.
+fn draws_own_preview(stack: &ItemStack, elements: &[TooltipElement]) -> bool {
+    elements.iter().any(|element| match element {
+        TooltipElement::Image(image) => match &image.source {
+            TooltipImageSource::ItemPart(part) => part == stack,
+            TooltipImageSource::Bundle(_) => false,
+        },
+        TooltipElement::Text(..) => false,
+    })
+}
+
+/// True for one of the elements the game adds to show a container's contents itself: a
+/// line `ItemContainerContents.addToTooltip` built, or a bundle's built-in grid.
+fn is_vanilla_preview(element: &TooltipElement) -> bool {
+    match element {
+        TooltipElement::Text(text, _) => is_vanilla_container_line(text),
+        TooltipElement::Image(image) => matches!(image.source, TooltipImageSource::Bundle(_)),
+    }
+}
+
+/// True for a line the game builds from its container translations.
+///
+/// The translation key is read, not the rendered text: a language that pluralizes
+/// `item.container.item_count` its own way, or an entry name the port cannot rebuild, no
+/// longer leaves the line on screen. The mod's own count line is
+/// `container.shulkerbox.contains`, its own key, and stays.
+fn is_vanilla_container_line(text: &Text) -> bool {
+    const KEYS: [&str; 2] = ["item.container.item_count", "item.container.more_items"];
+    let mod_api::text::TextContent::Translatable { key, .. } = &text.content else {
+        return false;
+    };
+    let key = key.strip_prefix("minecraft:").unwrap_or(key);
+    KEYS.contains(&key)
 }
 
 /// One filled slot of `minecraft:container`, as vanilla lists it.
@@ -1264,5 +1329,76 @@ mod tests {
         );
         // Neither key: the path, as before.
         assert_eq!(item_names_with(&lookup, "mod:widget"), "widget");
+    }
+
+    /// A line the game builds for a container is recognised by its key, whatever the
+    /// language renders for it, and the mod's own lines are never taken for one.
+    #[test]
+    fn the_games_own_container_lines_are_recognised_by_key() {
+        assert!(is_vanilla_container_line(&Text::translate(
+            "item.container.item_count",
+            vec![Text::literal("64"), Text::literal("Diamond Sword")],
+        )));
+        assert!(is_vanilla_container_line(&Text::translate(
+            "minecraft:item.container.more_items",
+            vec![Text::literal("6")],
+        )));
+        assert!(!is_vanilla_container_line(&Text::translate(
+            "container.shulkerbox.contains",
+            vec![Text::literal("11")],
+        )));
+        assert!(!is_vanilla_container_line(&Text::literal(
+            "64 Diamond Sword"
+        )));
+    }
+
+    /// The window replaces the game's preview: its own container lines leave the
+    /// element list, and the name, the mod's count line and its hints stay.
+    #[test]
+    fn only_the_games_preview_lines_leave_the_tooltip() {
+        let mut elements: Vec<TooltipElement> = vec![
+            TooltipElement::Text(
+                Text::translate("item.minecraft.shulker_box", Vec::new()),
+                OWN_COLOR,
+            ),
+            TooltipElement::Text(
+                Text::translate(
+                    "item.container.item_count",
+                    vec![Text::literal("64"), Text::literal("Diamond Sword")],
+                ),
+                OWN_COLOR,
+            ),
+            TooltipElement::Text(
+                Text::translate("item.container.more_items", vec![Text::literal("6")]),
+                GRAY,
+            ),
+            TooltipElement::Text(
+                Text::translate("container.shulkerbox.contains", vec![Text::literal("11")]),
+                GRAY,
+            ),
+            TooltipElement::Text(
+                Text::translate("shulkerboxtooltip.hint.loot_table", Vec::new()),
+                OWN_COLOR,
+            ),
+        ];
+        elements.retain(|element| !is_vanilla_preview(element));
+        let keys: Vec<String> = elements
+            .iter()
+            .filter_map(|element| match element {
+                TooltipElement::Text(text, _) => match &text.content {
+                    mod_api::text::TextContent::Translatable { key, .. } => Some(key.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                "item.minecraft.shulker_box",
+                "container.shulkerbox.contains",
+                "shulkerboxtooltip.hint.loot_table"
+            ]
+        );
     }
 }

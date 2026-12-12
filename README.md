@@ -146,6 +146,14 @@ cargo test
 
 ### 0.1.11
 
+- The game's own preview no longer stays on screen beside the window. Horizon
+  removes elements from a tooltip (`Hooks::render_tooltip_gather_components`),
+  so the port drops the game's `item.container.item_count` and
+  `item.container.more_items` lines, by translation key rather than by rendered
+  text, and a bundle's built-in grid (`TooltipImageSource::Bundle`) while its
+  own window is drawn. Before this, a line whose text did not match the port's
+  rebuilt text (a plural, a translated or custom name) stayed under the window,
+  and a bundle's grid could not be removed at all.
 - Every language file now carries the same 118 keys as `en_us`. Fifteen
   files were short by 6 to 42 keys (the compact preview order, the generic
   container preview, the settings section titles and, in the smaller files,

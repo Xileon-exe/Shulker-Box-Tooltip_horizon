@@ -19,7 +19,7 @@ express it), **out of scope** (belongs to the Java ecosystem, not the game).
 | 10 | Lock key hint (`Ctrl: lock tooltip`) | `getLockKeyTooltipHint` | approximated | Hint logic ported and tested (`logic::lock_key_hint`). The lock itself (keeping the tooltip open) has no Horizon hook, so holding Ctrl only hides the hint. |
 | 11 | Preview mode resolution: `swapModes`, `alwaysOn`, providers without a full mode | `getCurrentPreviewType` | ported | `logic::current_preview_type`, tested. |
 | 12 | Tooltip line `Contains N stack(s)` / `Empty` | `BlockEntityPreviewProvider.getItemListTooltip` | ported | `logic::container_line_key` with the game's own `container.shulkerbox.contains`/`.empty` keys; shown when the preview is not in full mode, as in the original. |
-| 13 | `tooltip.type`: `VANILLA`, `MOD`, `NONE` | `TooltipCategory` | approximated | `MOD` adds the line and hints, `NONE` adds nothing, `VANILLA` leaves the lines to the game. The preview window is drawn in all three, as the original's `ItemPart` list is not gated on this setting. The original also cancels vanilla's container list for both `MOD` and `NONE` (`ItemContainerContentsMixin`); Horizon cannot cancel one component's lines, so since 0.1.3 `Hooks::item_tooltip` removes exactly the lines `ItemContainerContents.addToTooltip` builds (`logic::vanilla_container_lines`), and only while a preview is actually shown. 0.1.5 names each listed stack with `ClientHost::hover_name` (`getHoverName`: the custom name, else the item's name in the client's language, which covers a block item's `block.<id>` key) and gates the drop on the preview's own conditions (a shown preview, a non-empty container, no loot table); before that the lookup was `item.<id>` alone, so a box of blocks kept its list. |
+| 13 | `tooltip.type`: `VANILLA`, `MOD`, `NONE` | `TooltipCategory` | approximated | `MOD` adds the line and hints, `NONE` adds nothing, `VANILLA` leaves the lines to the game. The preview window is drawn in all three, as the original's `ItemPart` list is not gated on this setting. The original also cancels vanilla's container list for both `MOD` and `NONE` (`ItemContainerContentsMixin`). Horizon can remove elements from the built tooltip list, so `Hooks::render_tooltip_gather_components` drops the game's own preview — its container lines, matched by translation key, and a bundle's built-in grid — while the mod's window is in that list (`glue::draws_own_preview`); `Hooks::item_tooltip`'s earlier text-based pass stays as a first pass. Both run only while a preview is actually shown. 0.1.5 names each listed stack with `ClientHost::hover_name` (`getHoverName`: the custom name, else the item's name in the client's language, which covers a block item's `block.<id>` key) and gates the drop on the preview's own conditions (a shown preview, a non-empty container, no loot table); before that the lookup was `item.<id>` alone, so a box of blocks kept its list. |
 | 14 | Loot table info `HIDE`/`SIMPLE`/`ADVANCED` | `ShulkerBoxPreviewProvider.addTooltip` | ported | `minecraft:container_loot` is read from the component patch: `HIDE` restores vanilla's `???????` for shulker boxes, `SIMPLE` adds the `Has loot table` line, `ADVANCED` adds the loot table id. |
 | 15 | Window colours: shulker `0x976797`, bundle `0x844B2B`, generic `0xFFFFFF`, dyed boxes from the dye colour clamped to 0.15 | `api/color/ColorKey`, `impl/color/*` | ported | `logic::{SHULKER_BOX_COLOR, BUNDLE_COLOR, GENERIC_CONTAINER_COLOR, dye_color}`, tested against the Java constants. |
 | 16 | `coloredPreview` toggle | `ColorsCategory` | ported | Off draws a white window, on picks the item's colour key (`Mod::window_color`). |
@@ -150,15 +150,40 @@ README's "16 options" was a miscount; the table there lists 15. A row the
 original had but this port cannot honour stays unshipped instead (rows 17, 24,
 27 and 30), so nothing on the page is inert.
 
+## The game's own preview (0.1.11)
+
+Two things drew beside the window: the game's `item.container.item_count` lines,
+`item.container.more_items` past five, and a bundle's built-in grid
+(`TooltipImageSource::Bundle`), which is an image element, not a line.
+
+0.1.3 dropped the lines from `Hooks::item_tooltip`, by comparing their rendered
+text with the text `logic::vanilla_container_lines` rebuilds from the component
+patch. `item_tooltip` sees lines only, so the grid was never removed, and a line
+whose text differed — a language that pluralizes the key its own way, a custom
+name, a name the port cannot rebuild — stayed under the preview.
+
+Horizon's `Hooks::render_tooltip_gather_components` receives the whole element
+list (`TooltipElement::Text` or `TooltipElement::Image`) and may change it. The
+hook now reads the translation key of each line (`glue::is_vanilla_container_line`:
+`item.container.item_count`, `item.container.more_items`, with or without the
+`minecraft:` prefix) and removes a `TooltipImageSource::Bundle` element, but only
+when the list already holds the image this mod's own `tooltip_component` answered
+for the same stack (`glue::draws_own_preview`, an `ItemPart` image equal to the
+hovered stack). The window is then the only preview. The name, the mod's
+`container.shulkerbox.contains` line and its hints stay, an item the mod does not
+preview keeps its whole tooltip, grid included, and `tooltip.type = VANILLA` or a
+hidden preview keeps the game's preview, as the original's mixin does.
+
 ## Verification
 
-- **Ported logic**: `cargo test` in the game checkout, 30 cases on `src/logic.rs`,
+- **Ported logic**: `cargo test` in the game checkout, 32 cases on `src/logic.rs`,
   `src/config.rs`, `src/settings_screen.rs` and the name lookup in `src/glue.rs`,
   with the values taken from the original's Java (0.1.3 adds `java_format`,
   `vanilla_container_lines` and the registered-defaults case; 0.1.5 adds the
   block-key name case; 0.1.6 adds the four section cases that hold every setting
   and all 35 colours to exactly one section and only a tab's first one open;
-  0.1.7 adds the slot-cell geometry and colours, and the embedded-PNG case).
+  0.1.7 adds the slot-cell geometry and colours, and the embedded-PNG case;
+  0.1.11 adds the two vanilla-preview cases, the key match and the element drop).
   `cargo fmt --check` passes.
 - **Glue**: `src/glue.rs` compiles against the checkout's `horizon-mod-api`,
   `cargo horizon-mod build --wasm` packs
