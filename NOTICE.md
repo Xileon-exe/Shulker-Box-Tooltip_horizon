@@ -22,7 +22,7 @@ camdencove, WyattMarks, lishhhhmm, Fhilips613.
 
 ## Port
 
-- Author: **Léo (Xileon-exe)**
+- Author: **Xileon-exe**
 - Target: Horizon, the Rust rewrite of Minecraft: Java Edition
 - Licence: **MIT**, unchanged from the original
 

@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.99"
 description = "What's in my shulker box?"
 license = "MIT"
-authors = ["Léo (Xileon-exe)"]
+authors = ["Xileon-exe", "MisterPeModder"]
 publish = false
 
 # The pinned SDK's API, fetched into .horizon/sdk/ by `cargo horizon-mod check`;
