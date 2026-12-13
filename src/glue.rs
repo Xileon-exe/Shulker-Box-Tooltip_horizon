@@ -657,10 +657,20 @@ impl Hooks for Mod {
     /// its tooltip untouched.
     fn render_tooltip_gather_components(
         &self,
-        _host: &dyn ClientHost,
+        host: &dyn ClientHost,
         event: &mut RenderTooltipGatherComponentsEvent<'_>,
     ) -> Flow {
-        if draws_own_preview(event.stack, &event.elements) {
+        // The read decides both halves, every frame: the vanilla type keeps the game's
+        // tooltip, preview included, and `Mod::preview` draws no window then; the mod
+        // type replaces the game's preview with this mod's, so every element the game
+        // adds for the same contents goes. It used to depend on the mod's own image
+        // already being in this list, which the game builds before the component is
+        // asked for, so the game's preview stayed beside the window in both types.
+        let config = config(host);
+        if config.tooltip.tooltip_type != TooltipType::Mod || !config.preview.enable {
+            return Flow::Continue;
+        }
+        if carries_container_contents(host, event.stack) {
             event
                 .elements
                 .retain(|element| !is_vanilla_preview(element));
@@ -669,17 +679,17 @@ impl Hooks for Mod {
     }
 }
 
-/// True when this tooltip's elements hold the preview image the mod's own
-/// `tooltip_component` answered for `stack`: the window is drawn, so the game's own
-/// preview of the same contents must go.
-fn draws_own_preview(stack: &ItemStack, elements: &[TooltipElement]) -> bool {
-    elements.iter().any(|element| match element {
-        TooltipElement::Image(image) => match &image.source {
-            TooltipImageSource::ItemPart(part) => part == stack,
-            TooltipImageSource::Bundle(_) => false,
-        },
-        TooltipElement::Text(..) => false,
-    })
+/// True when `stack` holds something a preview provider would show: a container's
+/// filled slots, or a bundle's items. Read from the components, as the providers read
+/// them, so the removal needs no item registry lookup.
+fn carries_container_contents(host: &dyn ClientHost, stack: &ItemStack) -> bool {
+    if stack.components().is_none() {
+        return false;
+    }
+    if container_entries(host, stack).is_some_and(|entries| !entries.is_empty()) {
+        return true;
+    }
+    bundle_slots(host, stack).is_some_and(|slots| slots.iter().any(Option::is_some))
 }
 
 /// True for one of the elements the game adds to show a container's contents itself: a
@@ -1215,7 +1225,9 @@ impl Mod {
     /// shows no preview for this stack.
     fn preview(host: &dyn ClientHost, stack: &ItemStack, item: &str) -> Option<Preview> {
         let config = config(host);
-        if !config.preview.enable {
+        // The vanilla tooltip type shows the game's tooltip alone: no window of this
+        // mod's is drawn beside it, and the component reserves no room.
+        if !config.preview.enable || config.tooltip.tooltip_type != TooltipType::Mod {
             return None;
         }
         let spec = logic::provider_for(item, config.preview.default_max_row_size)?;

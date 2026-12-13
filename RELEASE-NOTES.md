@@ -1,5 +1,19 @@
 # Release notes
 
+## 0.2.1 — the tooltip type is obeyed
+
+The **Tooltip type** setting now decides which preview shows, immediately, with no restart.
+
+- **Vanilla** keeps the game’s tooltip and its preview; this mod’s window is no longer drawn
+  over it. It reads the setting every frame instead of trusting the preview image the game had
+  already placed in the tooltip’s element list, which is why the game’s preview used to stay in
+  both types.
+- **Mod** draws this mod’s window and removes the game’s preview elements for the same stack, so
+  only one preview is on screen.
+- **None** keeps only the item’s name line, as before.
+
+The settings screen still opens on F8. Rebuilt for Horizon build `11cd443` (Nightly 2026-12-06).
+
 ## 0.2.0
 
 Language files completed, and the version number corrected. Shulker Box Tooltip
