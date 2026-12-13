@@ -8,9 +8,16 @@ The **Tooltip type** setting now decides which preview shows, immediately, with 
   over it. It reads the setting every frame instead of trusting the preview image the game had
   already placed in the tooltip’s element list, which is why the game’s preview used to stay in
   both types.
-- **Mod** draws this mod’s window and removes the game’s preview elements for the same stack, so
-  only one preview is on screen.
-- **None** keeps only the item’s name line, as before.
+- **Mod** shows only this mod’s lines: its count line and the key hints, with the window while a
+  preview key is held. The game’s own contents list is removed whether or not a key is held; it
+  used to stay while no preview was requested, so the tooltip showed the game’s list and this
+  mod’s line together.
+- **None** adds nothing at all, so the game’s tooltip is exactly as without this mod.
+- The hints were added in all three types; they are this mod’s lines, so `vanilla` and `none`
+  no longer show them.
+
+The game writes its contents lines as plain text, not as translations, which is why the removal
+by translation key never matched. The port now rebuilds the text the game prints and drops it.
 
 The settings screen still opens on F8. Rebuilt for Horizon build `11cd443` (Nightly 2026-12-06).
 

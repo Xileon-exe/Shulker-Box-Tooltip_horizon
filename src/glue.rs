@@ -590,114 +590,108 @@ impl Hooks for Mod {
     }
 
     /// `ItemTooltipEvent`, where the original cancels vanilla's container list
-    /// (`ItemContainerContentsMixin`) because its window already shows the items.
+    /// (`ItemContainerContentsMixin`) because its own line replaces it.
     ///
     /// Horizon cannot cancel one component's lines, so the port removes exactly
-    /// the lines `ItemContainerContents.addToTooltip` builds, and only while the
-    /// preview is the tooltip the player sees: with the vanilla tooltip type, or
-    /// no preview, every vanilla line stays.
+    /// the lines `ItemContainerContents.addToTooltip` builds. It does so for the
+    /// `mod` tooltip type alone: `vanilla` keeps the game's tooltip whole and
+    /// `none` adds nothing at all. The mod's count line is added whatever the
+    /// preview keys say, so the game's list goes then too; it used to stay while
+    /// no preview was requested, and the tooltip showed both lists.
     fn item_tooltip(&self, host: &dyn ClientHost, event: &mut ItemTooltipEvent<'_>) {
         let config = config(host);
-        if config.tooltip.tooltip_type == TooltipType::Vanilla || !config.preview.enable {
+        if config.tooltip.tooltip_type != TooltipType::Mod || !config.preview.enable {
             return;
         }
-
-        // Only `minecraft:container` prints item lines; a bundle's contents are
-        // an image, and every other item keeps its tooltip untouched.
-        let Some(entries) = container_entries(host, event.stack) else {
+        // Only the items this mod draws a preview for: another item keeps every line
+        // the game gives it.
+        let item = event.stack.item().id(host);
+        if logic::provider_for(&item, config.preview.default_max_row_size).is_none() {
+            return;
+        }
+        let Some(lines) = vanilla_container_texts(host, event.stack) else {
             return;
         };
-        if entries.is_empty() {
-            return;
-        }
-        // Only while the window replaces the vanilla list: the preview settings,
-        // a container with something in it, and no loot table, which hides the
-        // preview (`canUseLootTables`) and leaves vanilla's lines alone.
-        let generic = contents(host, event.stack, logic::GENERIC);
-        if !Mod::should_display(&config, logic::GENERIC, &generic)
-            || Mod::preview_type(host, &config, logic::GENERIC) == PreviewType::NoPreview
-        {
-            return;
-        }
-
-        let (Some(count_format), Some(more_format)) = (
-            host.translate("item.container.item_count"),
-            host.translate("item.container.more_items"),
-        ) else {
-            return;
-        };
-        let slots: Vec<(i32, String)> = entries
-            .iter()
-            .map(|entry| (entry.count, entry_name(host, entry)))
-            .collect();
-        for line in logic::vanilla_container_lines(&slots, &count_format, &more_format) {
-            if let Some(index) = event
-                .lines
-                .iter()
-                .position(|(text, _)| literal_line(text).as_deref() == Some(line.as_str()))
-            {
-                event.lines.remove(index);
-            }
-        }
+        event
+            .lines
+            .retain(|(text, _)| literal_line(text).is_none_or(|line| !lines.contains(&line)));
     }
 
     /// `RenderTooltipEvent.GatherComponents`: the game's own preview of a container
-    /// is removed, so the mod's window is the only one drawn.
+    /// is removed, so this mod's lines and window are the only ones.
     ///
     /// Vanilla lists a container's stacks as `item.container.item_count` lines, plus
-    /// `item.container.more_items` past five, and draws a bundle's contents as its own
-    /// grid (`TooltipImageSource::Bundle`). `item_tooltip` above takes out the lines whose
-    /// rendered text it can rebuild, which misses a line any translation renders otherwise
-    /// (a plural, a name) and cannot see an image at all: the vanilla preview stayed beside
-    /// the window. Both are elements here, and this hook may remove them.
+    /// `item.container.more_items` past five, as plain text, and draws a bundle's
+    /// contents as its own grid (`TooltipImageSource::Bundle`). The lines are matched
+    /// by the text this stack's contents build, and by their translation key for a
+    /// line the game leaves as a translation; the grid goes only while this mod's own
+    /// window replaces it. `item_tooltip` does the same pass earlier; this hook also
+    /// sees an element that was not there yet, and the images.
     ///
-    /// They go only while the list already holds the image this mod's own
-    /// `tooltip_component` answered for the same stack, that is while the window is drawn,
-    /// so the vanilla tooltip setting keeps vanilla's preview and every other item keeps
-    /// its tooltip untouched.
+    /// The `mod` tooltip type alone removes anything, so `vanilla` keeps the game's
+    /// preview and `none` keeps the game's tooltip whole.
     fn render_tooltip_gather_components(
         &self,
         host: &dyn ClientHost,
         event: &mut RenderTooltipGatherComponentsEvent<'_>,
     ) -> Flow {
-        // The read decides both halves, every frame: the vanilla type keeps the game's
-        // tooltip, preview included, and `Mod::preview` draws no window then; the mod
-        // type replaces the game's preview with this mod's, so every element the game
-        // adds for the same contents goes. It used to depend on the mod's own image
-        // already being in this list, which the game builds before the component is
-        // asked for, so the game's preview stayed beside the window in both types.
         let config = config(host);
         if config.tooltip.tooltip_type != TooltipType::Mod || !config.preview.enable {
             return Flow::Continue;
         }
-        if carries_container_contents(host, event.stack) {
-            event
-                .elements
-                .retain(|element| !is_vanilla_preview(element));
+        let item = event.stack.item().id(host);
+        if logic::provider_for(&item, config.preview.default_max_row_size).is_none() {
+            return Flow::Continue;
         }
+        let texts = vanilla_container_texts(host, event.stack).unwrap_or_default();
+        // A bundle's grid is the game's preview of it: it goes only while this mod's
+        // own window is drawn, so a bundle with no preview keeps the game's.
+        let window = Mod::preview(host, event.stack, &item).is_some();
+        event
+            .elements
+            .retain(|element| !is_vanilla_preview(element, &texts, window));
         Flow::Continue
     }
 }
 
-/// True when `stack` holds something a preview provider would show: a container's
-/// filled slots, or a bundle's items. Read from the components, as the providers read
-/// them, so the removal needs no item registry lookup.
-fn carries_container_contents(host: &dyn ClientHost, stack: &ItemStack) -> bool {
-    if stack.components().is_none() {
-        return false;
+/// The text of every line the game prints for `stack`'s container contents
+/// (`ItemContainerContents.addToTooltip`), in the client's language: None when the stack
+/// carries no contents, or when the game's two translations are missing.
+///
+/// The game builds these lines as plain text, so the port compares against this text
+/// rather than against a translation key it would never see.
+fn vanilla_container_texts(host: &dyn ClientHost, stack: &ItemStack) -> Option<Vec<String>> {
+    let entries = container_entries(host, stack)?;
+    if entries.is_empty() {
+        return None;
     }
-    if container_entries(host, stack).is_some_and(|entries| !entries.is_empty()) {
-        return true;
-    }
-    bundle_slots(host, stack).is_some_and(|slots| slots.iter().any(Option::is_some))
+    let count_format = host.translate("item.container.item_count")?;
+    let more_format = host.translate("item.container.more_items")?;
+    let slots: Vec<(i32, String)> = entries
+        .iter()
+        .map(|entry| (entry.count, entry_name(host, entry)))
+        .collect();
+    Some(logic::vanilla_container_lines(
+        &slots,
+        &count_format,
+        &more_format,
+    ))
 }
 
 /// True for one of the elements the game adds to show a container's contents itself: a
 /// line `ItemContainerContents.addToTooltip` built, or a bundle's built-in grid.
-fn is_vanilla_preview(element: &TooltipElement) -> bool {
+///
+/// `texts` is `vanilla_container_texts` of the same stack, and `window` whether this
+/// mod's own window is drawn for it.
+fn is_vanilla_preview(element: &TooltipElement, texts: &[String], window: bool) -> bool {
     match element {
-        TooltipElement::Text(text, _) => is_vanilla_container_line(text),
-        TooltipElement::Image(image) => matches!(image.source, TooltipImageSource::Bundle(_)),
+        TooltipElement::Text(text, _) => {
+            is_vanilla_container_line(text)
+                || literal_line(text).is_some_and(|line| texts.contains(&line))
+        }
+        TooltipElement::Image(image) => {
+            window && matches!(image.source, TooltipImageSource::Bundle(_))
+        }
     }
 }
 
@@ -1050,7 +1044,12 @@ fn add_tooltip_lines(part: &ContainerPart, host: &dyn ClientHost, event: &mut To
     }
 
     let _ = &lang;
-    if config.tooltip.show_key_hints && config.preview.enable && should_display {
+    // The hints are this mod's lines too: `vanilla` and `none` show none of them.
+    if config.tooltip.tooltip_type == TooltipType::Mod
+        && config.tooltip.show_key_hints
+        && config.preview.enable
+        && should_display
+    {
         for line in Mod::hint_lines(host, &config, spec) {
             event.lines.push((line, OWN_COLOR));
         }
@@ -1368,6 +1367,7 @@ mod tests {
     /// element list, and the name, the mod's count line and its hints stay.
     #[test]
     fn only_the_games_preview_lines_leave_the_tooltip() {
+        let texts = vec!["64 x Diamond Sword".to_owned()];
         let mut elements: Vec<TooltipElement> = vec![
             TooltipElement::Text(
                 Text::translate("item.minecraft.shulker_box", Vec::new()),
@@ -1384,6 +1384,8 @@ mod tests {
                 Text::translate("item.container.more_items", vec![Text::literal("6")]),
                 GRAY,
             ),
+            // The game's line as it really builds it: plain text, no key.
+            TooltipElement::Text(Text::literal("64 x Diamond Sword"), GRAY),
             TooltipElement::Text(
                 Text::translate("container.shulkerbox.contains", vec![Text::literal("11")]),
                 GRAY,
@@ -1393,7 +1395,7 @@ mod tests {
                 OWN_COLOR,
             ),
         ];
-        elements.retain(|element| !is_vanilla_preview(element));
+        elements.retain(|element| !is_vanilla_preview(element, &texts, true));
         let keys: Vec<String> = elements
             .iter()
             .filter_map(|element| match element {

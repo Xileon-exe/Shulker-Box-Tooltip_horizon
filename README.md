@@ -146,9 +146,10 @@ cargo test
 
 ### 0.2.1
 
-The tooltip type is obeyed: **Vanilla** leaves the game’s tooltip and preview alone and draws
-no window of this mod’s, **Mod** draws the window and removes the game’s preview, **None** keeps
-the name line only. Read every frame, so the choice applies without a restart. Opens on F8.
+The tooltip type is obeyed: **Vanilla** leaves the game’s tooltip and preview alone and adds
+nothing, **Mod** draws the window and adds this mod’s lines while the game’s contents list goes,
+**None** adds nothing at all. Read every frame, so the choice applies without a restart. Opens
+on F8.
 
 ### 0.2.0
 
