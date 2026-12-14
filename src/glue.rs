@@ -147,11 +147,7 @@ fn config(host: &dyn ClientHost) -> Config {
         config.preview.short_item_counts,
     );
     config.tooltip.show_key_hints = toggle("tooltip.show_key_hints", config.tooltip.show_key_hints);
-    config.tooltip.tooltip_type = match choice("tooltip.type", 1) {
-        0 => TooltipType::Vanilla,
-        2 => TooltipType::None,
-        _ => TooltipType::Mod,
-    };
+    config.tooltip.tooltip_type = TooltipType::from_choice(choice("tooltip.type", 1));
     config.tooltip.loot_table_info_type = match choice("tooltip.loot_table_info_type", 0) {
         1 => LootTableInfoType::Simple,
         2 => LootTableInfoType::Advanced,
@@ -594,10 +590,10 @@ impl Hooks for Mod {
     ///
     /// Horizon cannot cancel one component's lines, so the port removes exactly
     /// the lines `ItemContainerContents.addToTooltip` builds. It does so for the
-    /// `mod` tooltip type alone: `vanilla` keeps the game's tooltip whole and
-    /// `none` adds nothing at all. The mod's count line is added whatever the
-    /// preview keys say, so the game's list goes then too; it used to stay while
-    /// no preview was requested, and the tooltip showed both lists.
+    /// `mod` tooltip type alone: `vanilla` keeps the game's tooltip whole. The
+    /// mod's count line is added whatever the preview keys say, so the game's
+    /// list goes then too; it used to stay while no preview was requested, and
+    /// the tooltip showed both lists.
     fn item_tooltip(&self, host: &dyn ClientHost, event: &mut ItemTooltipEvent<'_>) {
         let config = config(host);
         if config.tooltip.tooltip_type != TooltipType::Mod || !config.preview.enable {
@@ -629,7 +625,7 @@ impl Hooks for Mod {
     /// sees an element that was not there yet, and the images.
     ///
     /// The `mod` tooltip type alone removes anything, so `vanilla` keeps the game's
-    /// preview and `none` keeps the game's tooltip whole.
+    /// preview and its tooltip whole.
     fn render_tooltip_gather_components(
         &self,
         host: &dyn ClientHost,
@@ -1044,7 +1040,7 @@ fn add_tooltip_lines(part: &ContainerPart, host: &dyn ClientHost, event: &mut To
     }
 
     let _ = &lang;
-    // The hints are this mod's lines too: `vanilla` and `none` show none of them.
+    // The hints are this mod's lines too: `vanilla` shows none of them.
     if config.tooltip.tooltip_type == TooltipType::Mod
         && config.tooltip.show_key_hints
         && config.preview.enable

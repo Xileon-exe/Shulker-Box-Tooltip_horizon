@@ -42,7 +42,6 @@ impl LootTableInfoType {
 pub enum TooltipType {
     Vanilla,
     Mod,
-    None,
 }
 
 impl TooltipType {
@@ -50,7 +49,6 @@ impl TooltipType {
         match self {
             Self::Vanilla => "shulkerboxtooltip.config.tooltip_type.vanilla",
             Self::Mod => "shulkerboxtooltip.config.tooltip_type.mod",
-            Self::None => "shulkerboxtooltip.config.tooltip_type.none",
         }
     }
 
@@ -59,7 +57,15 @@ impl TooltipType {
         match self {
             Self::Vanilla => 0,
             Self::Mod => 1,
-            Self::None => 2,
+        }
+    }
+
+    /// The type a stored choice index names. The removed `none` option was
+    /// index 2: a configuration saved with it falls back to `vanilla`.
+    pub fn from_choice(index: usize) -> Self {
+        match index {
+            0 | 2 => Self::Vanilla,
+            _ => Self::Mod,
         }
     }
 }
@@ -442,7 +448,6 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Choice(&[
             ("vanilla", "shulkerboxtooltip.config.tooltip_type.vanilla"),
             ("mod", "shulkerboxtooltip.config.tooltip_type.mod"),
-            ("none", "shulkerboxtooltip.config.tooltip_type.none"),
         ]),
     },
     SettingSpec {
@@ -626,6 +631,25 @@ mod tests {
                 "colors.colored_preview",
             ]
         );
+    }
+
+    /// The row offers two types, and a configuration saved with the removed
+    /// `none` option (index 2) falls back to `vanilla` instead of failing.
+    #[test]
+    fn the_tooltip_type_has_two_options_and_none_falls_back() {
+        let row = SETTINGS
+            .iter()
+            .find(|s| s.id == "tooltip.type")
+            .expect("the tooltip type row");
+        let SettingKind::Choice(options) = &row.kind else {
+            panic!("a choice row");
+        };
+        assert_eq!(options.len(), 2);
+        assert_eq!(default_choice_index("tooltip.type"), 1);
+        assert_eq!(TooltipType::from_choice(0), TooltipType::Vanilla);
+        assert_eq!(TooltipType::from_choice(1), TooltipType::Mod);
+        assert_eq!(TooltipType::from_choice(2), TooltipType::Vanilla);
+        assert_eq!(TooltipType::from_choice(7), TooltipType::Mod);
     }
 
     #[test]
