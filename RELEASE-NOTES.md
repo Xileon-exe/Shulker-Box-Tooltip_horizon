@@ -12,9 +12,9 @@ The **Tooltip type** setting now decides which preview shows, immediately, with 
   preview key is held. The game’s own contents list is removed whether or not a key is held; it
   used to stay while no preview was requested, so the tooltip showed the game’s list and this
   mod’s line together.
-- **None** adds nothing at all, so the game’s tooltip is exactly as without this mod.
-- The hints were added in all three types; they are this mod’s lines, so `vanilla` and `none`
-  no longer show them.
+- **None** did the same as **Vanilla**, so the option is gone; a configuration saved with it
+  (the old index 2) reads as **Vanilla**.
+- The hints were added in every type; they are this mod’s lines, so `vanilla` shows none of them.
 
 The game writes its contents lines as plain text, not as translations, which is why the removal
 by translation key never matched. The port now rebuilds the text the game prints and drops it.
