@@ -1,10 +1,10 @@
 id = "shulkerboxtooltip"
 name = "Shulker Box Tooltip"
-version = "0.2.2"
+version = "1.0.0"
 description = "What's in my shulker box?"
 authors = ["Xileon-exe", "MisterPeModder"]
 license = "MIT"
-credits = "A port of Shulker Box Tooltip 5.4.1 by MisterPeModder (MIT), https://github.com/MisterPeModder/ShulkerBoxTooltip, for Horizon build 11cd443."
+credits = "A port of Shulker Box Tooltip 5.4.1 by MisterPeModder (MIT), https://github.com/MisterPeModder/ShulkerBoxTooltip, for Horizon build 7ec3f5b."
 homepage = "https://github.com/MisterPeModder/ShulkerBoxTooltip"
 issues = "https://github.com/MisterPeModder/ShulkerBoxTooltip/issues"
 # A wasm mod built to mod.wasm by `cargo horizon-mod build --wasm`.
@@ -14,5 +14,5 @@ side = "client"
 capabilities = ["registries"]
 
 [wasm]
-sha512 = "cd89371e942ba14582ddf0847126a8a0cf4ab0342362d77e0e0d1c49a5faaa0a16ff51868d7a24a52c3a6ec08239d6bd4c94857a71c32fe7b78b2b7088579882"
+sha512 = "c25245f614555b9c89a3f5209a22158d3a2c7dc90ec695210b7bd55e10682a7af1da2004de65cec1b7bf999fcdaf0d162c12c99532248d18007e8930a1c5a9f0"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

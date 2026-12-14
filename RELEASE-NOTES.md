@@ -1,5 +1,17 @@
 # Release notes
 
+## 1.0.0 — first stable release
+
+The mod is finished. Nothing about the tooltip changed since 0.2.2; this release says the
+feature set is complete and it is the version listed in the Horizon registry.
+
+- The **Tooltip type** setting obeys itself: **Vanilla** keeps the game’s tooltip and its
+  preview, **Mod** draws only this mod’s lines, and the old **None** value is gone (a saved
+  configuration that used it reads as **Vanilla**).
+- The game’s own preview image no longer stays over this mod’s window.
+- Seventeen language files ship in the package.
+- Built for Horizon build `7ec3f5b` (Nightly 2026-12-13), the first build that loads it.
+
 ## 0.2.1 — the tooltip type is obeyed
 
 The **Tooltip type** setting now decides which preview shows, immediately, with no restart.
