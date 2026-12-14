@@ -73,7 +73,7 @@
   "shulkerboxtooltip.config.option.tooltip.show_key_hints": "顯示按鍵提示",
   "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip": "控制容器提示框中的按鍵提示是否應顯示。",
   "shulkerboxtooltip.config.option.tooltip.type": "提示框類型",
-  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "使用的提示框。\n原版：\n原版提示框（顯示前 5 個物品）\n模組：\n模組提示框\n無：\n沒有提示框",
+  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "使用的提示框。\n原版：\n原版提示框（顯示前 5 個物品）\n模組：\n模組提示框",
   "shulkerboxtooltip.config.preview_position.inside": "中間",
   "shulkerboxtooltip.config.preview_position.outside": "外面",
   "shulkerboxtooltip.config.preview_position.outside_bottom": "外面（底部）",

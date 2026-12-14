@@ -73,7 +73,7 @@
   "shulkerboxtooltip.config.option.tooltip.show_key_hints": "キー説明を表示",
   "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip": "コンテナのツールチップにキーの説明を表示します。",
   "shulkerboxtooltip.config.option.tooltip.type": "ツールチップの種類",
-  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "使用するツールチップ。\nバニラ：\n バニラのツールチップ（最初の5つのアイテムを表示）\nMOD:\n MODのツールチップ\nなし:\n ツールチップなし",
+  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "使用するツールチップ。\nバニラ：\n バニラのツールチップ（最初の5つのアイテムを表示）\nMOD:\n MODのツールチップ",
   "shulkerboxtooltip.config.preview_position.inside": "内側",
   "shulkerboxtooltip.config.preview_position.outside": "外側",
   "shulkerboxtooltip.config.preview_position.outside_bottom": "外側（下）",

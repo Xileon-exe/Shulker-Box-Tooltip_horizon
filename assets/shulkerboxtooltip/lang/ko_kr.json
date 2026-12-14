@@ -73,7 +73,7 @@
   "shulkerboxtooltip.config.option.tooltip.show_key_hints": "키 힌트 표시",
   "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip": "창고 툴팁에 키 힌트를 표시할지 설정합니다.",
   "shulkerboxtooltip.config.option.tooltip.type": "툴팁 형식",
-  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "툴팁을 사용합니다.\n바닐라:\n 바닐라 툴팁 (첫 5개의 아이템 표시)\n모드:\n 모드 툴팁\n없음:\n 툴팁 없음",
+  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "툴팁을 사용합니다.\n바닐라:\n 바닐라 툴팁 (첫 5개의 아이템 표시)\n모드:\n 모드 툴팁",
   "shulkerboxtooltip.config.preview_position.inside": "내부",
   "shulkerboxtooltip.config.preview_position.outside": "외부",
   "shulkerboxtooltip.config.preview_position.outside_bottom": "외부 (하단)",

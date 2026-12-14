@@ -73,7 +73,7 @@
   "shulkerboxtooltip.config.option.tooltip.show_key_hints": "Show Key Hints",
   "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip": "Shows the keys to use in container tooltips.",
   "shulkerboxtooltip.config.option.tooltip.type": "Tooltip Type",
-  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "The description the mod adds to the tooltip.\nVanilla: the vanilla description (5 items).\nModded: the mod's description.\nNone: no description.",
+  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "The description the mod adds to the tooltip.\nVanilla: the vanilla description (5 items).\nModded: the mod's description.",
   "shulkerboxtooltip.config.preview_position.inside": "Inside",
   "shulkerboxtooltip.config.preview_position.outside": "Outside",
   "shulkerboxtooltip.config.preview_position.outside_bottom": "Outside (bottom)",

@@ -73,7 +73,7 @@
   "shulkerboxtooltip.config.option.tooltip.show_key_hints": "Mostra Suggerimenti Tasto",
   "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip": "Controlla se mostrare i suggerimenti tasto nel tooltip del contenitore.",
   "shulkerboxtooltip.config.option.tooltip.type": "Tipo di Tooltip",
-  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "Il tipo di tooltip usato.\nVanilla:\n Il tooltip vanilla (mostra i primi 5 item)\nModdato:\n Utilizza il tooltip della mod\nNessuno: Nessun tooltip mostrato",
+  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "Il tipo di tooltip usato.\nVanilla:\n Il tooltip vanilla (mostra i primi 5 item)\nModdato:\n Utilizza il tooltip della mod",
   "shulkerboxtooltip.config.preview_position.inside": "Interna",
   "shulkerboxtooltip.config.preview_position.outside": "Esterna",
   "shulkerboxtooltip.config.preview_position.outside_bottom": "Esterna (sotto)",

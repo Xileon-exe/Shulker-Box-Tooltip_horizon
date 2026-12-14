@@ -73,7 +73,7 @@
   "shulkerboxtooltip.config.option.tooltip.show_key_hints": "Підказки клавіш",
   "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip": "Відображення підказок з клавішами для відкриття\nпопереднього перегляду в основній підказці предмету.",
   "shulkerboxtooltip.config.option.tooltip.type": "Режим підказки",
-  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "Джерело відображення списку предметів:\n • Класичне\n Показує перші 5 предметів\n • Мод\n Підказки з моду\n • Ні\n Всі підказки приховані",
+  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "Джерело відображення списку предметів:\n • Класичне\n Показує перші 5 предметів\n • Мод\n Підказки з моду",
   "shulkerboxtooltip.config.preview_position.inside": "Всередині",
   "shulkerboxtooltip.config.preview_position.outside": "Зовні",
   "shulkerboxtooltip.config.preview_position.outside_bottom": "Зовні (знизу)",

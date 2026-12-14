@@ -73,7 +73,7 @@
   "shulkerboxtooltip.config.option.tooltip.show_key_hints": "Показывать подсказки клавиш",
   "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip": "Определяет, должны ли отображаться подсказки клавиш в подсказке контейнера.",
   "shulkerboxtooltip.config.option.tooltip.type": "Тип подсказки",
-  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "Тип используемой подсказки.\n • Ванильная:\n стандартная подсказка Minecraft (показывает первые 5 предметов)\n • Модифицированная:\n подсказка мода\nНет: без подсказки",
+  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "Тип используемой подсказки.\n • Ванильная:\n стандартная подсказка Minecraft (показывает первые 5 предметов)\n • Модифицированная:\n подсказка мода",
   "shulkerboxtooltip.config.preview_position.inside": "Внутри",
   "shulkerboxtooltip.config.preview_position.outside": "Снаружи",
   "shulkerboxtooltip.config.preview_position.outside_bottom": "Снаружи (внизу)",

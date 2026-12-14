@@ -73,7 +73,7 @@
   "shulkerboxtooltip.config.option.tooltip.show_key_hints": "显示快捷键提示",
   "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip": "是否在物品提示中显示快捷键提示",
   "shulkerboxtooltip.config.option.tooltip.type": "预览浮窗样式",
-  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "如何呈现预览浮窗？\n§l - 原版样式\n    原版默认样式 §7( 仅显示容器内的前 5 格物品 )\n§a - 模组样式\n    本模组配置的样式\n§c - 不呈现\n    不显示任何预览",
+  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "如何呈现预览浮窗？\n§l - 原版样式\n    原版默认样式 §7( 仅显示容器内的前 5 格物品 )\n§a - 模组样式\n    本模组配置的样式",
   "shulkerboxtooltip.config.preview_position.inside": "内部",
   "shulkerboxtooltip.config.preview_position.outside": "外部",
   "shulkerboxtooltip.config.preview_position.outside_bottom": "外部 (bottom)",

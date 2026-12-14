@@ -73,7 +73,7 @@
   "shulkerboxtooltip.config.option.tooltip.show_key_hints": "Tastaturhinweise anzeigen",
   "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip": "Legt fest, ob die Tastenhinweise im Tooltip des Containers angezeigt werden sollen.",
   "shulkerboxtooltip.config.option.tooltip.type": "Tooltip-Typ",
-  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "Der Tooltip zum Benutzen.\nVanilla:\n Der Vanilla-Tooltip (zeigt die ersten 5 Elemente)\nModded:\n Der Mod-Tooltipp\nKeine: Kein Tooltipp",
+  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "Der Tooltip zum Benutzen.\nVanilla:\n Der Vanilla-Tooltip (zeigt die ersten 5 Elemente)\nModded:\n Der Mod-Tooltipp",
   "shulkerboxtooltip.config.preview_position.inside": "Innen",
   "shulkerboxtooltip.config.preview_position.outside": "Außen",
   "shulkerboxtooltip.config.preview_position.outside_bottom": "Außerhalb (unten)",

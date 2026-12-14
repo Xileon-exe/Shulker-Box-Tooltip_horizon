@@ -73,7 +73,7 @@
   "shulkerboxtooltip.config.option.tooltip.show_key_hints": "Mostrar as principais teclas",
   "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip": "Controla se as dicas de teclas na dica de ferramenta do contêiner devem ser exibidas.",
   "shulkerboxtooltip.config.option.tooltip.type": "Tipo de dica de ferramenta",
-  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "A dica de ferramenta a ser usada.\nVanilla:\n A dica de ferramenta vanilla (mostra os 5 primeiros itens)\nModded:\n Dica de ferramenta do mod\nNenhum: nenhuma dica de ferramenta",
+  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "A dica de ferramenta a ser usada.\nVanilla:\n A dica de ferramenta vanilla (mostra os 5 primeiros itens)\nModded:\n Dica de ferramenta do mod",
   "shulkerboxtooltip.config.preview_position.inside": "Dentro",
   "shulkerboxtooltip.config.preview_position.outside": "Fora",
   "shulkerboxtooltip.config.preview_position.outside_bottom": "Fora (inferior)",

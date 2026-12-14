@@ -73,7 +73,7 @@
   "shulkerboxtooltip.config.option.tooltip.show_key_hints": "sʇuᴉH ʎǝʞ ʍoɥS",
   "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip": "˙pǝʎɐldsᴉp ǝq plnoɥs dᴉʇlooʇ s,ɹǝuᴉɐʇuoɔ ǝɥʇ uᴉ sʇuᴉɥ ʎǝʞ ǝɥʇ ɹǝɥʇǝɥʍ sloɹʇuoƆ",
   "shulkerboxtooltip.config.option.tooltip.type": "ǝdʎ┴ dᴉʇloo┴",
-  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "The tooltip to use.\nVanilla:\n The vanilla tooltip (shows the first 5 items)\nModded:\n The mod's tooltip\nNone: No tooltip",
+  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "The tooltip to use.\nVanilla:\n The vanilla tooltip (shows the first 5 items)\nModded:\n The mod's tooltip",
   "shulkerboxtooltip.config.preview_position.inside": "ǝpᴉsuI",
   "shulkerboxtooltip.config.preview_position.outside": "ǝpᴉsʇnO",
   "shulkerboxtooltip.config.preview_position.outside_bottom": "(ɯoʇʇoq) ǝpᴉsʇnO",

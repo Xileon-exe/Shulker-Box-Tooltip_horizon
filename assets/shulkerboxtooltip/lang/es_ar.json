@@ -73,7 +73,7 @@
   "shulkerboxtooltip.config.option.tooltip.show_key_hints": "Mostrar sugerencias de teclas",
   "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip": "Controla si se muestran las teclas sugeridas en la información emergente del contenedor.",
   "shulkerboxtooltip.config.option.tooltip.type": "Tipo de información emergente",
-  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "Tipo de información emergente a mostrar.\nVanilla:\n La original (muestra los primeros 5 ítems)\nModificado:\n La del mod\nNinguno:\n No muestra información",
+  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "Tipo de información emergente a mostrar.\nVanilla:\n La original (muestra los primeros 5 ítems)\nModificado:\n La del mod",
   "shulkerboxtooltip.config.preview_position.inside": "Dentro",
   "shulkerboxtooltip.config.preview_position.outside": "Fuera",
   "shulkerboxtooltip.config.preview_position.outside_bottom": "Fuera (abajo)",

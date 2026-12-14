@@ -73,7 +73,7 @@
   "shulkerboxtooltip.config.option.tooltip.show_key_hints": "Anahtar İpuçlarını Göster",
   "shulkerboxtooltip.config.option.tooltip.show_key_hints.tooltip": "Kabın araç ipucundaki anahtar ipuçlarının görüntülenip görüntülenmeyeceğini kontrol eder.",
   "shulkerboxtooltip.config.option.tooltip.type": "Araç İpucu Türü",
-  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "Kullanılacak araç ipucu.\nVanilla:\n Vanilya araç ipucu (ilk 5 öğeyi gösterir)\nModlu:\n Modun araç ipucu\nYok: Araç ipucu yok",
+  "shulkerboxtooltip.config.option.tooltip.type.tooltip": "Kullanılacak araç ipucu.\nVanilla:\n Vanilya araç ipucu (ilk 5 öğeyi gösterir)\nModlu:\n Modun araç ipucu",
   "shulkerboxtooltip.config.preview_position.inside": "İçinde",
   "shulkerboxtooltip.config.preview_position.outside": "Dışarıda",
   "shulkerboxtooltip.config.preview_position.outside_bottom": "Dışarıda (altta)",
