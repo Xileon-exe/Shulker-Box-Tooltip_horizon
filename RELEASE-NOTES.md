@@ -1,5 +1,17 @@
 # Release notes
 
+## 1.0.2 — the settings screen opens again
+
+The package id became `shulkerboxtooltip_hzn` in 1.0.1, but the mod kept its old id
+`shulkerboxtooltip` for its own screen, its key binding and its setting writes. The host now
+refuses a screen whose owner is not the calling mod, so the settings screen did not open on F8,
+and its keys and saved settings no longer reached the mod. The mod now uses its package id
+everywhere.
+
+- F8 (or the key bound to **Open Settings**) opens the settings screen again.
+- Its rows, scroll and mouse clicks work again, and changed settings are saved.
+- Rebuilt for Horizon build `c666da0` (Nightly 2026-12-20).
+
 ## 1.0.0 — first stable release
 
 The mod is finished. Nothing about the tooltip changed since 0.2.2; this release says the

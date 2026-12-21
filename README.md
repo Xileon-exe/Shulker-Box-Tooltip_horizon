@@ -7,7 +7,7 @@
 [![Horizon](https://img.shields.io/badge/Horizon-26.3-2cc4d6?style=flat-square)](https://github.com/horizon-rust/horizon)
 [![Minecraft](https://img.shields.io/badge/Minecraft-Java%2026.3-62b47a?style=flat-square)](https://www.minecraft.net)
 [![Nightly](https://img.shields.io/badge/nightly-2026--12--20%20c666da0-8957e5?style=flat-square)](#install)
-[![Version](https://img.shields.io/badge/version-1.0.1-2cc4d6?style=flat-square)](https://github.com/Xileon-exe/Shulker-Box-Tooltip_horizon/releases)
+[![Version](https://img.shields.io/badge/version-1.0.2-2cc4d6?style=flat-square)](https://github.com/Xileon-exe/Shulker-Box-Tooltip_horizon/releases)
 [![Licence](https://img.shields.io/badge/licence-MIT-blue?style=flat-square)](LICENSE)
 
 **Shows what a shulker box, a bundle or another container holds, inside its tooltip.**
