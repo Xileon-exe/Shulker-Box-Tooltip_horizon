@@ -14,7 +14,7 @@ use mod_api::{ClientHost, ClientModifiers, DrawContext, Text};
 
 use crate::{config, logic};
 
-pub const MOD_ID: &str = "shulkerboxtooltip";
+pub const MOD_ID: &str = "shulkerboxtooltip_hzn";
 /// The Controls binding that opens this screen, registered in `Mod::register`.
 pub const KEY_OPEN: &str = "open_settings";
 /// Its default, the key the screen used before the binding existed.
