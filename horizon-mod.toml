@@ -1,6 +1,6 @@
 id = "shulkerboxtooltip_hzn"
 name = "Shulker Box Tooltip"
-version = "1.0.3"
+version = "1.0.4"
 description = "What's in my shulker box?"
 authors = ["Xileon-exe", "MisterPeModder"]
 license = "MIT"
