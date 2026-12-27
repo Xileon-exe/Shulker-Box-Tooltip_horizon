@@ -84,7 +84,7 @@ jobs:
           echo "built: $hmod"
           cp "$hmod" "../$ASSET"
           cargo horizon-mod check "../$ASSET"
-          if [ -f ../rust-toolchain.toml.keep ]; then mv ../rust-toolchain.toml.keep horizon-mod.toml; fi
+          if [ -f ../rust-toolchain.toml.keep ]; then mv ../rust-toolchain.toml.keep rust-toolchain.toml; fi
           unzip -p "../$ASSET" horizon-mod.toml | grep -E '^(id|version) ='
           sha256sum "../$ASSET" | tee ../sha256.txt
           stat -c '%s' "../$ASSET" | tee ../size.txt
