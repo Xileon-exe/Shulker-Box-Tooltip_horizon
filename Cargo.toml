@@ -1,6 +1,6 @@
 [package]
 name = "shulkerboxtooltip"
-version = "1.0.4"
+version = "1.0.5"
 edition = "2024"
 rust-version = "1.99"
 description = "What's in my shulker box?"
@@ -17,4 +17,4 @@ horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
 
 # The game build this mod is made for.
 [package.metadata.horizon]
-sdk = "050b30414bdb49c022cc73e0bcdee6af25f6ea6a"
+sdk = "32847fd831fbc510add5a2596e3350a8df2d0790"
